@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // First-run setup for stewartjarod.audible. Shows service.setup (see SetupModel.js):
@@ -32,10 +33,10 @@ Item {
   // -1 = primary action; 0..n-1 = a secondary action highlighted with Tab.
   property int secondaryIndex: -1
 
-  readonly property color fg: Color.foreground
-  readonly property color muted: Color.muted
-  readonly property color accent: Color.accent
-  readonly property color urgent: Color.urgent
+  readonly property color fg: Commons.Color.foreground
+  readonly property color muted: Commons.Color.muted
+  readonly property color accent: Commons.Color.accent
+  readonly property color urgent: Commons.Color.urgent
 
   readonly property string legend: {
     var parts = []

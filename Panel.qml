@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "PlayerModel.js" as Model
 
@@ -21,12 +22,12 @@ Panel {
   property var hostWidget: null
   readonly property var barIdentity: hostWidget || root
 
-  readonly property color foreground: bar ? bar.barForeground : Color.foreground
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
+  readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.4)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property color hoverFill: Style.hoverFillFor(foreground, Color.accent)
-  readonly property color selectedFill: Style.selectedFillFor(foreground, Color.accent)
+  readonly property color hoverFill: Style.hoverFillFor(foreground, Commons.Color.accent)
+  readonly property color selectedFill: Style.selectedFillFor(foreground, Commons.Color.accent)
 
   // ---- service state (read-only mirror) ------------------------------------
 
@@ -292,7 +293,7 @@ Panel {
             Rectangle {
               height: parent.height
               radius: parent.radius
-              color: Color.accent
+              color: Commons.Color.accent
               width: root.pendingFraction >= 0 ? parent.width * root.pendingFraction : parent.width * 0.3
               // no percentage yet (waiting / starting): a slim bar that sweeps back and forth
               SequentialAnimation on x {
@@ -482,7 +483,7 @@ Panel {
               radius: width / 2
               x: Math.max(0, Math.min(progressTrack.width - width, progressTrack.width * root.progress - width / 2))
               y: (progressTrack.height - height) / 2
-              color: Color.accent
+              color: Commons.Color.accent
             }
 
             MouseArea {
@@ -810,7 +811,7 @@ Panel {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Style.space(2)
                     height: parent.height - Style.space(10)
-                    color: Color.accent
+                    color: Commons.Color.accent
                   }
 
                   Row {
@@ -828,7 +829,7 @@ Panel {
                       anchors.verticalCenter: parent.verticalCenter
                       text: chapterRow.isCurrent ? "▶" : (/^\s*\d/.test(String(chapterRow.modelData.title)) ? "" : String(chapterRow.index + 1))
                       textFormat: Text.PlainText
-                      color: chapterRow.isCurrent ? Color.accent : root.dim
+                      color: chapterRow.isCurrent ? Commons.Color.accent : root.dim
                       font.family: root.fontFamily
                       font.pixelSize: Style.font.caption
                       font.bold: true
@@ -1009,7 +1010,7 @@ Panel {
           readonly property bool sleeping: root.service && root.service.listening && root.service.listening.sleepText !== ""
           text: sleeping ? root.service.listening.sleepText + " · z change · Z add more" : "Sleep timer off · z to set"
           textFormat: Text.PlainText
-          color: sleeping ? Color.accent : root.dim
+          color: sleeping ? Commons.Color.accent : root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
           MouseArea {
@@ -1052,7 +1053,7 @@ Panel {
             : "Signed in as " + root.accountLabel + " · x sign out"
           textFormat: Text.PlainText
           wrapMode: Text.WordWrap
-          color: root.signOutArmed ? Color.accent : root.dim
+          color: root.signOutArmed ? Commons.Color.accent : root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
           MouseArea {

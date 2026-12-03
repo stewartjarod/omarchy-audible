@@ -2,6 +2,7 @@ import Quickshell
 import QtQuick
 import QtQuick.Shapes
 import qs.Commons
+import qs.Commons as Commons
 import "StatsModel.js" as Stats
 import "PlayerModel.js" as Player
 
@@ -169,9 +170,9 @@ Item {
     return out
   }
 
-  readonly property color ink: Color.menu.text
-  readonly property color dim: Qt.alpha(Color.menu.text, 0.6)
-  readonly property color faint: Qt.alpha(Color.menu.text, 0.35)
+  readonly property color ink: Commons.Color.menu.text
+  readonly property color dim: Qt.alpha(Commons.Color.menu.text, 0.6)
+  readonly property color faint: Qt.alpha(Commons.Color.menu.text, 0.35)
   readonly property string fontFamily: Style.font.family
 
   // ------------------------------------------------------------ window
@@ -180,7 +181,7 @@ Item {
     id: panel
     title: "Listening stats"
     visible: root.opened
-    color: Color.menu.background
+    color: Commons.Color.menu.background
     implicitWidth: Style.space(960)
     implicitHeight: Style.space(760)
     minimumSize: Qt.size(Style.space(560), Style.space(480))
@@ -317,7 +318,7 @@ Item {
                     width: Math.max(4, parent.width - Style.space(10))
                     height: modelData.wallSec > 0 ? Math.max(3, (parent.height - Style.space(30)) * modelData.wallSec / root.maxDayWall) : 0
                     radius: Style.space(2)
-                    color: modelData.day === root.today ? Color.accent : root.faint
+                    color: modelData.day === root.today ? Commons.Color.accent : root.faint
                   }
                   Text {
                     id: dayLabel
@@ -396,7 +397,7 @@ Item {
                   PathPolyline { path: root.burnPath(root.burn ? root.burn.actual : [], burnShape.width, burnShape.height) }
                 }
                 ShapePath {
-                  strokeColor: Color.accent
+                  strokeColor: Commons.Color.accent
                   strokeWidth: 2
                   fillColor: "transparent"
                   strokeStyle: ShapePath.DashLine
@@ -468,7 +469,7 @@ Item {
                 width: body.width
                 height: Style.space(40)
                 radius: Style.cornerRadius
-                color: index === root.selectedIndex ? Color.menu.selectedBackground : "transparent"
+                color: index === root.selectedIndex ? Commons.Color.menu.selectedBackground : "transparent"
 
                 Row {
                   anchors.fill: parent
@@ -481,7 +482,7 @@ Item {
                     text: modelData.title
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    color: index === root.selectedIndex ? Color.menu.selectedText : root.ink
+                    color: index === root.selectedIndex ? Commons.Color.menu.selectedText : root.ink
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.body
                   }
@@ -492,7 +493,7 @@ Item {
                     text: root.rowText(modelData)
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    color: index === root.selectedIndex ? Color.menu.selectedText : root.dim
+                    color: index === root.selectedIndex ? Commons.Color.menu.selectedText : root.dim
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.bodySmall
                   }

@@ -1,6 +1,7 @@
 import Quickshell
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "LibraryModel.js" as Lib
 import "SuggestModel.js" as Sug   // HOOK(discover)
@@ -201,16 +202,16 @@ Item {
   property var bookByAsin: ({})
 
   // ------------------------------------------------------------ tokens
-  property color background: Color.menu.background
-  property color foreground: Color.menu.text
-  property color border: Color.menu.border
-  property color scrim: Color.menu.scrim
-  property color selectedBackground: Color.menu.selectedBackground
-  property color selectedText: Color.menu.selectedText
-  property color muted: Color.muted
-  property color accent: Color.accent
-  property color urgent: Color.urgent
-  property color placeholderFill: Util.alpha(Color.menu.text, 0.08)
+  property color background: Commons.Color.menu.background
+  property color foreground: Commons.Color.menu.text
+  property color border: Commons.Color.menu.border
+  property color scrim: Commons.Color.menu.scrim
+  property color selectedBackground: Commons.Color.menu.selectedBackground
+  property color selectedText: Commons.Color.menu.selectedText
+  property color muted: Commons.Color.muted
+  property color accent: Commons.Color.accent
+  property color urgent: Commons.Color.urgent
+  property color placeholderFill: Util.alpha(Commons.Color.menu.text, 0.08)
   property var borderSpec: Border.surfaceSpec("menu", "border", border, Math.max(1, Style.space(2)))
   readonly property int cornerRadius: Style.cornerRadius
   property string fontFamily: Style.font.menuFamily
