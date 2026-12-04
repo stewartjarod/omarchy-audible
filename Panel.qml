@@ -141,7 +141,8 @@ Panel {
   readonly property string continueCover: {
     if (!lastBook || !service) return ""
     var local = service.localAsins && service.localAsins[lastBook.asin]
-    return local ? "file://" + service.booksDir + "/" + lastBook.asin + "/" + lastBook.asin + ".cover_500.jpg" : service.cover(lastBook.coverUrl)
+    var own = local ? service.localCover(lastBook.asin) : ""
+    return own !== "" ? own : service.cover(lastBook.coverUrl)
   }
 
   function togglePlay() {

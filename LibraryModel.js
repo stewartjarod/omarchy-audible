@@ -50,8 +50,10 @@ function tokens(query) {
   return words(fold(query))
 }
 
+// Covers come from the network, so only https is a usable cover URL; a file:// URL in metadata would
+// make the image loader open a local path. (CoverModel.isRemote narrows it to the one cover host.)
 function isUrl(v) {
-  return /^(https:\/\/|file:\/\/)/.test(v)
+  return /^https:\/\//.test(v)
 }
 
 function namesOf(list) {

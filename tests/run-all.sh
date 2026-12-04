@@ -92,6 +92,24 @@ if ! grep -q 'function cover(url)' Service.qml || ! grep -q 'Cover.fetchArgs(cov
 Service.qml: cover() no longer fetches through CoverModel"; fi
 if [ -n "$remote" ]; then echo "$remote"; status=1; else echo "none"; fi
 
+# ------------------------------------------------------------------ cover origins and local paths
+# Cover URLs are book metadata from the network. They never name a local path (file://) and never pick
+# the origin: CoverModel.isRemote allows only https://m.media-amazon.com/images/..., and the fetch
+# script resolves the host, refuses non-public addresses and pins curl to the address it checked
+# (marketplace review, 2026-12-03). A file:// URL is only ever built by the plugin, from a validated
+# ASIN (CoverModel.localCoverUrl) or its own cache directory.
+echo "== cover URLs: https only, one host, no local paths from metadata"
+origin=$(grep -n 'file://' LibraryModel.js WishlistModel.js DiscoverModel.js SuggestModel.js QueueModel.js SyncModel.js 2>/dev/null | grep -v -E '^[A-Za-z]+\.js:[0-9]+:[[:space:]]*//' || true)
+origin="$origin$(grep -n -E 'isLocalFile|cover_500' *.qml *.js | grep -v -E '^CoverModel\.js:' || true)"
+origin="$origin$(grep -n 'function isUrl' -A2 LibraryModel.js | grep 'file:' || true)"
+if ! grep -q 'COVER_URL_RE = /^https:\\/\\/m\\.media-amazon\\.com\\/images\\/' CoverModel.js; then origin="$origin
+CoverModel.js: the cover URL no longer pins https://m.media-amazon.com/images/"; fi
+if ! grep -q 'getent ahosts' CoverModel.js || ! grep -q 'resolve = ' CoverModel.js; then origin="$origin
+CoverModel.js: the fetch no longer resolves and pins the address"; fi
+if grep -E -- 'curl .*(--location|--max-redirs|--proto-redir| -[a-zA-Z]*L )' CoverModel.js | grep -v -E '^[[:space:]]*//' >/dev/null; then origin="$origin
+CoverModel.js: the cover fetch must not follow redirects"; fi
+if [ -n "$origin" ]; then echo "$origin"; status=1; else echo "none"; fi
+
 # ------------------------------------------------------------------ no text input at all
 # A native text input (TextField, TextInput, TextArea, TextEdit, even read-only) reads the clipboard
 # whenever another app sets it, without a size limit or deadline, so the shell could be blocked by a

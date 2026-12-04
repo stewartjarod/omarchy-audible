@@ -76,7 +76,7 @@ Item {
   readonly property string author: currentBook ? (currentBook.author || "") : ""
   readonly property string coverUrl: {
     if (asin === "") return ""
-    if (localAsins[asin]) return "file://" + booksDir + "/" + asin + "/" + asin + ".cover_500.jpg"
+    if (localAsins[asin]) { var own = localCover(asin); if (own !== "") return own }
     return currentBook ? cover(currentBook.coverUrl) : ""
   }
 
@@ -899,7 +899,7 @@ Item {
   // ======================================================================
   // covers: never a remote URL in an Image (see CoverModel.js)
   // ======================================================================
-  // cover(url) is what every Image binds to. It returns a local file:// URL, or "" while the cover is
+  // cover(url) is what every Image binds to. It returns a local file:// URL (always one this plugin built), or "" while the cover is
   // being fetched (the placeholder shows), and queues the fetch. Bindings that call it depend on
   // coverReady, which is replaced (not mutated) when covers land, so they re-run then.
   property var coverReady: ({})        // cache name -> true, for files already in coverDir
@@ -910,9 +910,13 @@ Item {
   property var coverLanded: []         // names fetched since the last flush
   property int coverActive: 0
 
+  // The cover file saved beside a downloaded book, or "" for an ASIN that is not a plain ASIN.
+  function localCover(asin) { return Cover.localCoverUrl(booksDir, asin) }
+
+  // Only app-built paths are ever returned as file:// URLs. A cover URL from book metadata is fetched
+  // only when CoverModel.isRemote accepts it; a file:// URL (or any other origin) gets the placeholder.
   function cover(url) {
     if (!url) return ""
-    if (Cover.isLocalFile(url)) return url
     if (!Cover.isRemote(url)) return ""
     var name = Cover.cacheName(url)
     if (coverReady[name]) return "file://" + coverDir + "/" + name + ".img"
