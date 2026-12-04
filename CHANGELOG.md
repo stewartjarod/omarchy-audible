@@ -6,6 +6,26 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-04
+
+### Security
+- A book's cover can no longer point the plugin at a file on your computer. The details Audible
+  sends about a book are treated as untrusted: a cover address that is not a web address is
+  ignored, and the cover file shown for a downloaded book is only used when the book's ID is a
+  plain ID (letters and digits), so it cannot lead outside the plugin's own folder.
+- Covers are fetched only from Audible's image server (`m.media-amazon.com`, over https on the
+  usual port, no login part, no query). Any other address, port or host in a book's details is
+  not fetched and the book shows the placeholder cover.
+- Before each download the plugin looks up the image server itself and refuses it unless every
+  address it gets back is a public internet address (not this computer, a home or office network,
+  a link-local address or another reserved range). The download is then tied to the address that
+  was checked, so it cannot be redirected to a different one. Redirects are not followed, and
+  proxy settings and `~/.curlrc` are ignored for this one download.
+
+### Fixed
+- Works with Omarchy 4.5 and Qt 6.12: `Color` is now qualified as `Commons.Color`, because
+  QtQuick's own `Color` type hid the shell's.
+
 ## [0.2.4] - 2026-11-22
 
 ### Security
@@ -95,7 +115,8 @@ First public release, listed on the Omarchy plugin marketplace.
 - The plugin id is `stewartjarod.audible`.
 - The state directory is private (mode 0700, files 0600).
 
-[Unreleased]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.1...v0.2.2
