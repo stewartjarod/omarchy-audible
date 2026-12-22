@@ -50,6 +50,13 @@ test("play and download refuse anything that is not a book ID, and leave no trac
   }
 })
 
+test("play asks where the phone is only for a book of yours", () => {
+  const s = service({ books: [{ asin: ASIN }] })
+  s.play(asinOf(1))
+  s.play(ASIN)
+  assert.deepEqual(s.prefetched, [ASIN])
+})
+
 test("a download that cannot be built fails like any other, and the next one runs", () => {
   const s = service({ downloadQueue: ["not a book", ASIN], pendingPlay: "not a book" })
   s.pumpDownloads()
