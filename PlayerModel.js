@@ -295,11 +295,11 @@ function mpvLaunchArgs(sock, opts) {
 
 // Where mpv's IPC socket goes. The socket takes the decryption key and accepts any mpv command
 // (including `run`), so it must sit in a directory only this user can enter: $XDG_RUNTIME_DIR
-// (0700, per user), else the plugin's private state directory. Never /tmp, where another user could
-// bind the name first.
+// when it is the one systemd makes (/run/user/<uid>, 0700), else the plugin's private state directory.
+// Any other value could be a shared folder (/tmp, /dev/shm) where another user can bind the name first.
 function socketPath(runtimeDir, stateDir) {
   var r = String(runtimeDir || "")
-  if (/^\/./.test(r) && r.indexOf("/tmp") !== 0) return r.replace(/\/+$/, "") + "/omarchy-audible-mpv.sock"
+  if (/^\/run\/user\/[0-9]+\/?$/.test(r)) return r.replace(/\/+$/, "") + "/omarchy-audible-mpv.sock"
   return String(stateDir) + "/mpv.sock"
 }
 

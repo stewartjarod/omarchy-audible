@@ -39,7 +39,7 @@ Item {
   readonly property string stateDir: home + "/.local/state/jarod-audible"
   readonly property string coverDir: home + "/.cache/jarod-audible/covers"
   // mpv's IPC socket takes the decryption key and accepts any mpv command, so it must live in a
-  // directory only this user can enter: $XDG_RUNTIME_DIR, else the private state directory (never /tmp).
+  // directory only this user can enter: /run/user/<uid>, else the private state directory.
   readonly property string mpvSock: Player.socketPath(Quickshell.env("XDG_RUNTIME_DIR"), stateDir)
   readonly property string pinnedTag: "v0.1.0-alpha.8"
 

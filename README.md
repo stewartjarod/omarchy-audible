@@ -333,7 +333,7 @@ come from the schema in `manifest.json`.
 | Up next queue | `~/.local/state/jarod-audible/queue.json` | The ordered list of queued books |
 | Phone sync notes | `~/.local/state/jarod-audible/sync.json` | Which phone positions you accepted (only if you use it) |
 | Cover images | `~/.cache/jarod-audible/covers/` (readable by you only) | Each cover is downloaded once, or copied from a downloaded book, 2 MB at most. The plugin keeps up to 2,000 covers and 128 MB and deletes the oldest first. Safe to delete |
-| mpv control socket | `$XDG_RUNTIME_DIR/omarchy-audible-mpv.sock` (without `$XDG_RUNTIME_DIR`: `~/.local/state/jarod-audible/mpv.sock`, never `/tmp`) | Exists only while the audiobook player runs |
+| mpv control socket | `$XDG_RUNTIME_DIR/omarchy-audible-mpv.sock` (when that is not `/run/user/<your user number>`: `~/.local/state/jarod-audible/mpv.sock`) | Exists only while the audiobook player runs |
 
 ## Privacy and DRM
 

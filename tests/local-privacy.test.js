@@ -183,10 +183,12 @@ test("the private-directory helpers refuse a symlink in place of a directory", (
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
-test("mpv's IPC socket is never in /tmp", () => {
+test("mpv's IPC socket is in /run/user/<uid> or the state directory, never in a shared folder", () => {
   assert.equal(P.socketPath("/run/user/1000", "/s"), "/run/user/1000/omarchy-audible-mpv.sock")
   assert.equal(P.socketPath("/run/user/1000/", "/s"), "/run/user/1000/omarchy-audible-mpv.sock")
-  for (const r of ["", undefined, "/tmp", "/tmp/x", "relative"]) assert.equal(P.socketPath(r, "/s"), "/s/mpv.sock", String(r))
+  const others = ["", undefined, "relative", "/", "/tmp", "/tmp/x", "/var/tmp", "/dev/shm", "/run/user", "/run/user/me", "/run/user/1000/x",
+    "/run/user/1000/../../tmp", "/run/user/1000/../../../tmp", "/run/user/1000\n", "/x/run/user/1000", "//tmp"]
+  for (const r of others) assert.equal(P.socketPath(r, "/s"), "/s/mpv.sock", String(r))
 })
 
 // ---------------------------------------------------------------- sign-in address

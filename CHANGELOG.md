@@ -26,6 +26,8 @@ All notable changes to this plugin are listed here. The format follows
   a time. Before, a check that got stuck was started again every few seconds.
 - Wishlist covers and phone positions are asked for in one request at a time, not all at once, and at
   most 1,000 wishlist entries are read.
+- The player's control socket is only ever in `/run/user/<your user number>` or the plugin's own state
+  folder. Before, only `/tmp` was refused, not other shared folders.
 - Installing the Audible CLI downloads no more than the size of the release the plugin expects, so a
   wrong or endless download cannot fill your disk. The checksum is still checked before anything is
   unpacked.
