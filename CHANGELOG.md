@@ -147,7 +147,8 @@ First public release, listed on the Omarchy plugin marketplace.
 - The plugin id is `stewartjarod.audible`.
 - The state directory is private (mode 0700, files 0600).
 
-[Unreleased]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/stewartjarod/omarchy-audible/compare/v0.2.2...v0.2.3
