@@ -129,7 +129,7 @@ test("a JPEG lands in a private cache under its hash name", () => {
   const r = fetch(sb, JPEG)
   assert.equal(r.status, 0, String(r.stderr))
   const dest = C.cachePath(sb.dir, URL)
-  assert.deepEqual(fs.readFileSync(dest), JPEG)
+  assert.ok(fs.readFileSync(dest).equals(JPEG))
   assert.equal(fs.statSync(sb.dir).mode & 0o777, 0o700)
   assert.equal(fs.statSync(dest).mode & 0o777, 0o600)
   assert.deepEqual(leftovers(sb), [])
@@ -316,7 +316,7 @@ for (const [what, put] of Object.entries(BAD_ENTRIES)) {
     put(dest)
     assert.equal(fetch(sb, PNG).status, 0)
     assert.ok(fs.lstatSync(dest).isFile())
-    assert.deepEqual(fs.readFileSync(dest), PNG)
+    assert.ok(fs.readFileSync(dest).equals(PNG))
   })
 
   test("a sweep drops " + what, () => {
@@ -438,7 +438,7 @@ test("a book's own cover is copied into the cache", () => {
   fs.writeFileSync(sb.cover, JPEG)
   const r = importCover(sb)
   assert.equal(r.status, 0, r.stderr)
-  assert.deepEqual(fs.readFileSync(importedPath(sb)), JPEG)
+  assert.ok(fs.readFileSync(importedPath(sb)).equals(JPEG))
   assert.equal(fs.statSync(importedPath(sb)).mode & 0o777, 0o600)
   assert.deepEqual(leftovers(sb), [])
 })
@@ -449,7 +449,7 @@ test("the books folder itself may be a symlink", () => {
   fs.renameSync(sb.books, path.join(sb.root, "other-disk"))
   fs.symlinkSync(path.join(sb.root, "other-disk"), sb.books)
   assert.equal(importCover(sb).status, 0)
-  assert.deepEqual(fs.readFileSync(importedPath(sb)), JPEG)
+  assert.ok(fs.readFileSync(importedPath(sb)).equals(JPEG))
 })
 
 test("import: a symlinked cover file is refused", () => {
