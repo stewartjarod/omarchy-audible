@@ -10,6 +10,8 @@ var RELEASE_BASE = "https://github.com/mkb79/audible-rs/releases/download/"
 // (a checksum file from the same release cannot catch a replaced release). Checked 2026-10-14: it
 // matches that release's SHA256SUMS, and the binary inside is byte-identical to the one in use.
 var PINNED_SHA256 = "10a77a4fa39bf49762b47e53fcc52e78a47cf154eb30f65c7e3ea8d860872c1c"
+// Its size in bytes (measured 2026-12-22 on the archive with that sha256): the most installArgs downloads.
+var PINNED_SIZE = 9397724
 
 var ACCOUNT_RE = /^[A-Za-z0-9._@-]{1,64}$/
 var LOGIN_URL_RE = /http:\/\/127\.0\.0\.1:(\d{1,5})\/[A-Za-z0-9_-]+\/?/
@@ -297,8 +299,26 @@ function installPlan(tag, arch) {
     asset: asset,
     url: RELEASE_BASE + t + "/" + asset,
     sha256: PINNED_SHA256,
+    size: PINNED_SIZE,
     binDir: "~/.local/bin"
   }
+}
+
+// argv that downloads and installs an installPlan(). The archive is unpacked only when curl succeeded
+// and both its size and its sha256 are the pinned ones. A digest can be checked only once the file is
+// there, so the download itself is capped: curl stops at --max-filesize, and head cuts the stream one
+// byte past the pinned size whatever curl does (older versions let a reply without a length through).
+function installArgs(plan) {
+  var size = Math.floor(Number(plan.size))
+  if (!(size > 0)) throw new Error("the install plan has no size")
+  return ["sh", "-c",
+    "set -e; d=$(mktemp -d); trap 'rm -rf \"$d\"' EXIT; cd \"$d\"; " +
+    "got=$( { { curl -q -fsSL --proto '=https' --proto-redir '=https' --max-filesize " + size + " -o - \"$2\" 3>&- && echo ok >&3; } " +
+      "| head -c " + (size + 1) + " >\"$1\"; } 3>&1 ); [ \"$got\" = ok ] || { echo 'the download did not finish' >&2; exit 1; }; " +
+    "[ \"$(wc -c <\"$1\")\" -eq " + size + " ] || { echo 'the archive is not the expected size' >&2; exit 1; }; " +
+    "printf '%s  %s\\n' \"$3\" \"$1\" | sha256sum -c - >/dev/null; tar -xzf \"$1\"; " +
+    "install -Dm755 ./*/audible \"$HOME/.local/bin/audible\"",
+    "sh", plan.asset, plan.url, plan.sha256]
 }
 
 function _action(id, label, probeBusy, input) {
@@ -467,6 +487,7 @@ if (typeof module !== "undefined") module.exports = {
   terminalLoginArgs: terminalLoginArgs,
   terminalUnlockArgs: terminalUnlockArgs,
   installPlan: installPlan,
+  installArgs: installArgs,
   versionNotice: versionNotice,
   PINNED_TAG: PINNED_TAG,
   STEPS: STEPS

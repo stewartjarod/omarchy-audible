@@ -134,12 +134,9 @@ Item {
     var plan = Setup.installPlan(svc.pinnedTag, "x86_64")
     if (!plan || plan.error) { svc.setupLog = String((plan && plan.error) || "No download available for this machine"); return }
     busyWith("install-audible", "Downloading the Audible CLI and checking its checksum...")
-    // checked against the sha256 pinned in SetupModel.js, never a checksum file from the same release
-    var script = "set -e; d=$(mktemp -d); trap 'rm -rf \"$d\"' EXIT; cd \"$d\"; " +
-      "curl -fsSL --proto '=https' --proto-redir '=https' -o \"$1\" \"$2\"; " +
-      "printf '%s  %s\\n' \"$3\" \"$1\" | sha256sum -c - >/dev/null; tar -xzf \"$1\"; " +
-      "install -Dm755 ./*/audible \"$HOME/.local/bin/audible\""
-    svc.run(["sh", "-c", script, "sh", plan.asset, plan.url, plan.sha256], function(code, out, err) {
+    // capped at the size, and checked against the sha256, pinned in SetupModel.js, never a checksum
+    // file from the same release
+    svc.run(Setup.installArgs(plan), function(code, out, err) {
       doneBusy(code === 0 ? "Installed. Checking everything again..." : "The download did not verify: " + String(err).split("\n")[0])
     }, { deadline: 600 })
   }

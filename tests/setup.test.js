@@ -2,7 +2,10 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
 const fs = require("fs")
+const os = require("os")
 const path = require("path")
+const { createHash } = require("crypto")
+const { execFileSync, spawnSync } = require("child_process")
 
 // SetupModel.js starts with `.pragma library` (QML only), which is a syntax
 // error for node, so strip that line and evaluate with a CommonJS module object.
@@ -416,6 +419,7 @@ test("installPlan: pinned release for x86_64", () => {
     asset,
     url: "https://github.com/mkb79/audible-rs/releases/download/v0.1.0-alpha.8/" + asset,
     sha256: "10a77a4fa39bf49762b47e53fcc52e78a47cf154eb30f65c7e3ea8d860872c1c",
+    size: 9397724,
     binDir: "~/.local/bin"
   })
   assert.equal(M.PINNED_TAG, "v0.1.0-alpha.8")
@@ -426,6 +430,103 @@ test("installPlan: tag defaults to the pinned release; other arch or tag return 
   assert.match(M.installPlan("v0.1.0-alpha.8", "aarch64").error, /x86_64/)
   assert.match(M.installPlan("v0.1.0-alpha.8", undefined).error, /x86_64/)
   assert.match(M.installPlan("v9.9.9", "x86_64").error, /pinned/)
+})
+
+// ------------------------------------------------------------- installArgs, against a stand-in curl
+
+const SIZE = 300000
+
+// The archive: <dir>/audible inside a tar.gz, padded to SIZE bytes (gzip ignores trailing zeros).
+function makeArchive(root) {
+  fs.mkdirSync(path.join(root, "src", "audible-x"), { recursive: true })
+  fs.writeFileSync(path.join(root, "src", "audible-x", "audible"), "#!/bin/sh\necho hi\n")
+  execFileSync("tar", ["-czf", path.join(root, "good"), "-C", path.join(root, "src"), "audible-x"])
+  const good = fs.readFileSync(path.join(root, "good"))
+  return Buffer.concat([good, Buffer.alloc(SIZE - good.length)])
+}
+
+const installRoots = []
+test.after(() => installRoots.forEach((r) => fs.rmSync(r, { recursive: true, force: true })))
+
+// Runs the installer with curl answering `body(archive)` and then exiting with `rc`. The stand-in
+// ignores --max-filesize, like an old curl on a reply without a length; it honours -o. When it is done,
+// it records how many bytes are in the temp dir (the script deletes that at the end).
+function install(body, rc = 0) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "install-test-"))
+  installRoots.push(root)
+  for (const d of ["bin", "tmp", "home"]) fs.mkdirSync(path.join(root, d))
+  const archive = makeArchive(root)
+  fs.writeFileSync(path.join(root, "body"), body(archive))
+  fs.writeFileSync(path.join(root, "bin", "curl"), `#!/bin/sh
+echo "$*" >"${root}/args"
+out=-
+while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
+if [ "$out" = - ]; then cat "${root}/body"; else cat "${root}/body" >"$out"; fi 2>/dev/null
+sleep 0.2
+cat "${root}"/tmp/*/* | wc -c >"${root}/disk"
+[ ${rc} = 0 ] || echo "curl: (${rc}) it broke" >&2
+exit ${rc}
+`, { mode: 0o755 })
+  const plan = Object.assign(M.installPlan(M.PINNED_TAG, "x86_64"), {
+    size: SIZE, sha256: createHash("sha256").update(archive).digest("hex")
+  })
+  const argv = M.installArgs(plan)
+  const r = spawnSync(argv[0], argv.slice(1), {
+    timeout: 20000, encoding: "utf8",
+    env: { PATH: path.join(root, "bin") + ":/usr/bin:/bin", HOME: path.join(root, "home"), TMPDIR: path.join(root, "tmp") }
+  })
+  const binary = path.join(root, "home", ".local", "bin", "audible")
+  assert.deepEqual(fs.readdirSync(path.join(root, "tmp")), [], "the temp dir is cleaned up")
+  return {
+    code: r.status, err: r.stderr, installed: fs.existsSync(binary), binary,
+    disk: Number(fs.readFileSync(path.join(root, "disk"), "utf8")), args: fs.readFileSync(path.join(root, "args"), "utf8").trim()
+  }
+}
+
+test("install: the pinned archive is unpacked and installed", () => {
+  const r = install((good) => good)
+  assert.equal(r.code, 0, r.err)
+  assert.equal(execFileSync(r.binary, { encoding: "utf8" }), "hi\n")
+  assert.equal(fs.statSync(r.binary).mode & 0o777, 0o755)
+})
+
+test("install: a body that does not end is cut off at the pinned size", () => {
+  const r = install((good) => Buffer.concat([good, Buffer.alloc(SIZE * 20)]))
+  assert.notEqual(r.code, 0)
+  assert.equal(r.installed, false)
+  assert.ok(r.disk <= SIZE + 1, r.disk + " bytes reached the disk")
+})
+
+test("install: a short body fails and says why", () => {
+  const r = install((good) => good.subarray(0, SIZE - 1))
+  assert.notEqual(r.code, 0)
+  assert.equal(r.installed, false)
+  assert.match(r.err, /^the archive is not the expected size/)
+})
+
+test("install: a body of the right size with another digest is not unpacked", () => {
+  const r = install((good) => { const b = Buffer.from(good); b[4] ^= 1; return b })   // gzip's timestamp: it still unpacks
+  assert.notEqual(r.code, 0)
+  assert.equal(r.installed, false)
+  assert.notEqual(r.err, "")
+})
+
+test("install: a curl that fails stops the install, even after a complete body", () => {
+  const r = install((good) => good, 56)
+  assert.notEqual(r.code, 0)
+  assert.equal(r.installed, false)
+  assert.match(r.err, /^curl: \(56\)/)
+})
+
+test("install: curl ignores ~/.curlrc, speaks https only and knows the cap", () => {
+  const args = install((good) => good).args
+  assert.match(args, /^-q /, "-q only works as the first argument")
+  assert.match(args, /--proto =https --proto-redir =https/)
+  assert.ok(args.includes("--max-filesize " + SIZE))
+})
+
+test("installArgs: a plan without a size is refused", () => {
+  assert.throws(() => M.installArgs({ asset: "a", url: "u", sha256: "s" }), /no size/)
 })
 
 test("module exports the contract functions", () => {
