@@ -84,8 +84,8 @@ if [ -n "$raw" ]; then echo "$raw"; status=1; else echo "none"; fi
 # ------------------------------------------------------------------ no remote images
 # Qt's pixmap loader reads a whole HTTP reply into memory before decoding, and sourceSize does not cap
 # the download, so a cover host could grow the shell's memory without bound (a marketplace review
-# finding). Every Image source goes through Service.cover(), which fetches with a byte ceiling into a
-# private cache and hands back only local file:// URLs (CoverModel.js).
+# finding). Every Image source goes through Service.cover() or bookCover(), which fetch with a byte
+# ceiling into a private cache and hand back only local file:// URLs (CoverModel.js).
 echo "== no remote URLs in Image sources"
 remote=$(grep -n -E '^[[:space:]]*source:' *.qml | grep -E 'coverUrl|https?:|covers\[' | grep -v -E '\.cover\(|svc\("coverUrl"' || true)
 if ! grep -q 'function cover(url)' Service.qml || ! grep -q 'Cover.fetchArgs(coverDir)' Service.qml; then remote="$remote
@@ -96,14 +96,18 @@ if [ -n "$remote" ]; then echo "$remote"; status=1; else echo "none"; fi
 # Cover URLs are book metadata from the network. They never name a local path (file://) and never pick
 # the origin: CoverModel.isRemote allows only https://m.media-amazon.com/images/..., and the fetch
 # script resolves the host, refuses non-public addresses and pins curl to the address it checked
-# (marketplace review, 2026-12-03). A file:// URL is only ever built by the plugin, from a validated
-# ASIN (CoverModel.localCoverUrl) or its own cache directory.
+# (marketplace review, 2026-12-03). A file:// URL is built in one place, for a checked file in the
+# plugin's own cache directory: a downloaded book's cover is copied there first (CoverModel.importArgs),
+# so nothing under the books folder is ever loaded by an Image.
 echo "== cover URLs: https only, one host, no local paths from metadata"
 origin=$(grep -n 'file://' LibraryModel.js WishlistModel.js DiscoverModel.js SuggestModel.js QueueModel.js SyncModel.js 2>/dev/null | grep -v -E '^[A-Za-z]+\.js:[0-9]+:[[:space:]]*//' || true)
 origin="$origin$(grep -n -E 'isLocalFile|cover_500' *.qml *.js | grep -v -E '^CoverModel\.js:' || true)"
+origin="$origin$(grep -n '"file://' *.qml *.js | grep -v -E '^Service\.qml:[0-9]+:    return name !== "" \? "file://" \+ coverDir \+ "/" \+ name \+ "\.img" : ""$' || true)"
 origin="$origin$(grep -n 'function isUrl' -A2 LibraryModel.js | grep 'file:' || true)"
 if ! grep -q 'COVER_URL_RE = /^https:\\/\\/m\\.media-amazon\\.com\\/images\\/' CoverModel.js; then origin="$origin
 CoverModel.js: the cover URL no longer pins https://m.media-amazon.com/images/"; fi
+if ! grep -q 'Cover.importArgs(coverDir, booksDir)' Service.qml || ! grep -q 'Cover.sweepArgs(coverDir)' Service.qml; then origin="$origin
+Service.qml: covers of downloaded books are no longer imported, or the cache is no longer swept"; fi
 if ! grep -q 'getent ahosts' CoverModel.js || ! grep -q 'resolve = ' CoverModel.js; then origin="$origin
 CoverModel.js: the fetch no longer resolves and pins the address"; fi
 if grep -E -- 'curl .*(--location|--max-redirs|--proto-redir| -[a-zA-Z]*L )' CoverModel.js | grep -v -E '^[[:space:]]*//' >/dev/null; then origin="$origin

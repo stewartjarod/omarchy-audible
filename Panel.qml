@@ -140,9 +140,7 @@ Panel {
   }
   readonly property string continueCover: {
     if (!lastBook || !service) return ""
-    var local = service.localAsins && service.localAsins[lastBook.asin]
-    var own = local ? service.localCover(lastBook.asin) : ""
-    return own !== "" ? own : service.cover(lastBook.coverUrl)
+    return service.bookCover(lastBook.asin, lastBook.coverUrl)
   }
 
   function togglePlay() {

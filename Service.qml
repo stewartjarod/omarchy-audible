@@ -76,8 +76,7 @@ Item {
   readonly property string author: currentBook ? (currentBook.author || "") : ""
   readonly property string coverUrl: {
     if (asin === "") return ""
-    if (localAsins[asin]) { var own = localCover(asin); if (own !== "") return own }
-    return currentBook ? cover(currentBook.coverUrl) : ""
+    return bookCover(asin, currentBook ? currentBook.coverUrl : "")
   }
 
   // What a "play" is waiting on, so the bar and popup can show progress instead of silence.
@@ -765,6 +764,8 @@ Item {
     libraryEverOpened = true
     rebuildBooks()   // catch up on anything skipped while it was closed
     libraryOpen = true
+    Cover.wantSweep(coverJobs)
+    pumpCovers()
     if (ready) { if (rawBooks.length === 0) refreshLibrary(); scanLocal() }
   }
   function closeLibrary() { libraryOpen = false }
@@ -897,81 +898,56 @@ Item {
   }
 
   // ======================================================================
-  // covers: never a remote URL in an Image (see CoverModel.js)
+  // covers: never a remote URL, nor a file of a book, in an Image (see CoverModel.js)
   // ======================================================================
-  // cover(url) is what every Image binds to. It returns a local file:// URL (always one this plugin built), or "" while the cover is
-  // being fetched (the placeholder shows), and queues the fetch. Bindings that call it depend on
-  // coverReady, which is replaced (not mutated) when covers land, so they re-run then.
-  property var coverReady: ({})        // cache name -> true, for files already in coverDir
-  property bool coverListed: false     // coverReady has been read from disk
-  property var coverQueue: []          // URLs waiting to be fetched (mutated in place: no bindings)
-  property var coverPending: ({})      // cache name -> true while queued or fetching
-  property var coverFailed: ({})       // cache name -> true: not retried this session
-  property var coverLanded: []         // names fetched since the last flush
-  property int coverActive: 0
+  // cover(url) and bookCover(asin, url) are what every Image binds to. They return the file:// URL of a
+  // checked file in coverDir, or "" while there is none (the placeholder shows), and queue what is
+  // missing. Bindings that call them depend on coverReady, which is replaced when covers land or a sweep
+  // ends, so they re-run then. The queue itself is CoverModel's; here are only the process calls.
+  property var coverReady: ({})                         // cache name -> true: the files that can be shown
+  readonly property var coverJobs: Cover.newJobs()      // mutated in place, so no binding depends on it
 
-  // The cover file saved beside a downloaded book, or "" for an ASIN that is not a plain ASIN.
-  function localCover(asin) { return Cover.localCoverUrl(booksDir, asin) }
+  function cover(url) { return showCover("", url) }
+  // For the book in the player: a downloaded book's own cover first, the remote one if it has none.
+  function bookCover(asin, url) { return showCover(localAsins[asin] === true ? asin : "", url) }
 
-  // Only app-built paths are ever returned as file:// URLs. A cover URL from book metadata is fetched
-  // only when CoverModel.isRemote accepts it; a file:// URL (or any other origin) gets the placeholder.
-  function cover(url) {
-    if (!url) return ""
-    if (!Cover.isRemote(url)) return ""
-    var name = Cover.cacheName(url)
-    if (coverReady[name]) return "file://" + coverDir + "/" + name + ".img"
-    if (!coverPending[name] && !coverFailed[name]) {
-      coverPending[name] = true
-      coverQueue.push(url)
-      Qt.callLater(pumpCovers)
-    }
-    return ""
+  function showCover(asin, url) {
+    var name = Cover.coverFor(coverJobs, coverReady, asin, url)
+    if (coverJobs.waiting.length > 0) Qt.callLater(pumpCovers)
+    return name !== "" ? "file://" + coverDir + "/" + name + ".img" : ""
   }
 
   function pumpCovers() {
-    if (!coverListed) return
-    while (coverActive < Cover.MAX_PARALLEL && coverQueue.length > 0) {
-      var url = coverQueue.shift()
-      var name = Cover.cacheName(url)
-      if (coverReady[name]) { delete coverPending[name]; continue }
-      coverActive++
-      fetchCover(url, name)
+    var todo = Cover.next(coverJobs)
+    if (todo.sweep) sweepCovers()
+    todo.start.forEach(getCover)
+  }
+
+  function getCover(job) {
+    var over = function(code) {
+      Cover.finished(coverJobs, job, code)
+      Qt.callLater(publishCovers)   // one replacement per batch of finished jobs, not one per cover
+      pumpCovers()
     }
+    var argv = job.local ? Cover.importArgs(coverDir, booksDir) : Cover.fetchArgs(coverDir)
+    if (!run(argv, over, { input: job.input, deadline: Cover.DEADLINE_SEC })) over(1)
   }
 
-  function fetchCover(url, name) {
-    var started = run(Cover.fetchArgs(coverDir), function(code) {
-      coverActive--
-      delete coverPending[name]
-      if (code === 0) { coverLanded.push(name); Qt.callLater(flushCovers) }
-      else coverFailed[name] = true
+  function sweepCovers() {
+    var over = function(code, out) {
+      Cover.swept(coverJobs, code, out)
+      publishCovers()
       pumpCovers()
-    }, { input: Cover.fetchInput(url), deadline: Cover.DEADLINE_SEC })
-    if (!started) { coverActive--; delete coverPending[name]; coverFailed[name] = true }
+    }
+    if (!run(Cover.sweepArgs(coverDir), over, { deadline: Cover.DEADLINE_SEC })) over(1, "")
   }
 
-  // One replacement per batch of finished fetches, not one per cover.
-  function flushCovers() {
-    if (coverLanded.length === 0) return
-    var next = Object.assign({}, coverReady)
-    for (var i = 0; i < coverLanded.length; i++) next[coverLanded[i]] = true
-    coverLanded = []
-    coverReady = next
-  }
-
-  function listCovers() {
-    run(Cover.listArgs(coverDir), function(code, out) {
-      var onDisk = code === 0 ? Cover.parseList(out) : {}
-      coverReady = Object.assign(onDisk, coverReady)
-      coverListed = true
-      pumpCovers()
-    }, { deadline: 10 })
-  }
+  function publishCovers() { if (coverReady !== coverJobs.ready) coverReady = coverJobs.ready }
 
   Component.onCompleted: {
     stateFile.reload()
     ensurePrivateData(null)
-    listCovers()
+    pumpCovers()
     recheck()
   }
 }
