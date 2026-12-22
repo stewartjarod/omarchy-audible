@@ -6,6 +6,8 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-22
+
 ### Security
 - The check on the image server's address is stricter. It now refuses every address set aside for
   special use, including a few it used to miss, and anything that is not written exactly like an
