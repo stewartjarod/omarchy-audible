@@ -5,6 +5,7 @@ import qs.Commons
 import qs.Commons as Commons
 import "StatsModel.js" as Stats
 import "PlayerModel.js" as Player
+import "SingleFlight.js" as Flight
 
 // Listening stats window: a regular toplevel (like Library.qml), not a layer surface.
 // Shows the streak, this week, today against your average, the last 14 days, the burn-down for one
@@ -117,7 +118,13 @@ Item {
       return
     }
     root.audibleLine = "Checking Audible..."
+    statsFlight.tick()
+  }
+  // One request at a time: this runs on every open and every press of r, and a slow one can take minutes.
+  readonly property var statsFlight: Flight.create(function(over) { root.askAudible(over) })
+  function askAudible(over) {
     service.run(["audible", "stats", "-o", "json"], function (code, out) {
+      over()
       if (code !== 0) {
         root.audibleLine = "Audible's own total is not available right now."
         return

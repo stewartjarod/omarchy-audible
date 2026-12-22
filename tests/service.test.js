@@ -304,6 +304,45 @@ test("a sign-in that could not be started leaves nothing waiting or polling", ()
   }
 })
 
+test("signing out twice starts one sign-out", () => {
+  const c = controller({ accountName: () => "me", argvFor: (a) => a })
+  c.svc.hasBook = false
+  loadQml("SetupController.qml", c, ["signOut"])
+  c.signOut()
+  c.signOut()
+  assert.equal(c.calls.length, 1)
+})
+
+test("Audible is asked for the yearly total once at a time", () => {
+  const calls = []
+  const s = { Flight, Stats: loadModel("StatsModel.js"), audibleLine: "",
+    service: { ready: true, run: (argv, done) => { calls.push(done); return {} } } }
+  loadQml("Stats.qml", s, ["refreshAudible", "statsFlight", "askAudible"])
+  s.refreshAudible()
+  s.refreshAudible()
+  assert.equal(calls.length, 1)
+  calls[0](1, "", "")
+  assert.match(s.audibleLine, /not available/)
+  s.refreshAudible()
+  assert.equal(calls.length, 2)
+})
+
+test("mpv is not started with its socket in a state folder that is not private", () => {
+  for (const [sock, code, starts] of [["/state/mpv.sock", 1, 0], ["/state/mpv.sock", 0, 1], ["/run/user/1000/a.sock", 1, 1]]) {
+    let started = 0
+    const s = service({ mpvSock: sock, stateDir: "/state", hasUwsm: false, Proc: loadModel("ProcessModel.js"),
+      Quickshell: { execDetached: () => started++ }, ensureStateDir: (done) => done(code) })
+    loadQml("Service.qml", s, ["launchMpv"]).launchMpv()
+    assert.equal(started, starts, sock + " " + code)
+  }
+})
+
+test("after a sign-out the old library does not come back", () => {
+  const s = service({ rawBooks: [{ asin: ASIN }], books: [{ asin: ASIN }], libraryError: "", catalogCtl: null })
+  loadQml("Service.qml", s, ["clearAccountData"]).clearAccountData()
+  assert.deepEqual([s.rawBooks, s.books], [[], []])
+})
+
 // ---------------------------------------------------------------- batches, one call after another
 
 // Answers the calls one by one with reply(call); fails when a second one is open at the same time.

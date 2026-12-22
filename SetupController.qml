@@ -322,6 +322,7 @@ Item {
   // Downloaded books and the saved auth file stay on disk. The setup screen takes over, so the next
   // sign-in is the normal first-run flow.
   function signOut() {
+    if (setupBusyId === "sign-out") return
     var name = accountName()
     if (name === "") { svc.setupLog = "You are not signed in."; return }
     var deregister, local

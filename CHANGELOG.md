@@ -22,10 +22,13 @@ All notable changes to this plugin are listed here. The format follows
   that is not a book ID is now refused. Before, one bad request could stop all downloads until the
   shell was restarted. At most 100 books can wait to download.
 - The file that holds a book's key is read only from the books folder, and only when it is an ordinary
-  file of yours. If it cannot be read within 10 seconds, the player says so instead of waiting. A
-  link in place of a book's audio file is no longer listed as a downloaded book.
+  file of yours. If it cannot be read within 10 seconds, the plugin stops waiting. A link
+  in place of a book's audio file is no longer listed as a downloaded book.
 - The checks the plugin repeats (setup, sign-in, download progress, downloaded books) now run one at
-  a time. Before, a check that got stuck was started again every few seconds.
+  a time. Before, a check that got stuck was started again every few seconds. Asking Audible for your
+  yearly total and signing out also run one at a time.
+- If the plugin's own state folder is not private to you, the player's control socket is not made there.
+- After you sign out, the old library no longer comes back in the list.
 - Wishlist covers and phone positions are asked for in one request at a time, not all at once, and at
   most 1,000 wishlist entries are read.
 - The player's control socket is only ever in `/run/user/<your user number>` or the plugin's own state

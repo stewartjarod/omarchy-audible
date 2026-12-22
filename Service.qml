@@ -536,8 +536,10 @@ Item {
   function launchMpv() {
     var argv = Player.mpvLaunchArgs(mpvSock, { uwsm: hasUwsm, volume: Math.round(volume) })
     // a socket file left by a dead mpv would make the new one fail to bind. The state directory is
-    // made private first, since the socket lands there when there is no $XDG_RUNTIME_DIR.
-    ensureStateDir(function() {
+    // made private first, since the socket lands there when there is no $XDG_RUNTIME_DIR. If that is
+    // refused, no socket is made in it: it would take the key where someone else may be listening.
+    ensureStateDir(function(code) {
+      if (code !== 0 && mpvSock.indexOf(stateDir + "/") === 0) return
       Quickshell.execDetached(Proc.detached(["sh", "-c", "rm -f -- \"$1\"; shift; exec \"$@\"", "sh", mpvSock].concat(argv)))
     })
   }
@@ -862,6 +864,7 @@ Item {
   function signOut() { setupCtl.signOut() }
   // After a sign-out nothing of the old account stays on screen (downloaded files are left alone).
   function clearAccountData() {
+    rawBooks = []   // or the next rebuildBooks() brings the old library back
     books = []
     libraryError = ""
     if (catalogCtl) catalogCtl.reset()
