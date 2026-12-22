@@ -188,12 +188,28 @@ else
   LEVELS='^(Error|Warning):'
   if [ "${QMLLINT_ERRORS_ONLY:-}" = "1" ]; then LEVELS='^Error:|\[syntax\]'; fi
   NOISE='Unqualified access|Failed to import qs\.|importing module "qs\.|Did you add all imports|is used but it is not resolved|inheritance cycle|not found on type "QObject"|unknown grouped property scope|is missing required property'
+  # Printed since qmllint 6.12.1 (6.12.0 did not). Each pattern matches the whole warning line, so any other
+  # new warning (a property that shadows an Item property, a duplicate binding) still fails.
+  #   - `var` in a block: a style check.
+  #   - Commons.Color: qs.Commons is off the lint path, so its namespace cannot be resolved. A token that
+  #     does not exist in the shell is caught by tests/tokens.js.
+  #   - BarWidget.qml and Panel.qml extend the shell's types of the same name from qs.Ui. That is off the
+  #     lint path too, so qmllint takes the file for its own base type.
+  #   - A Loader's `item` and what createObject() returns are typed QObject, so no member of the loaded
+  #     component is known to qmllint.
+  AT='^Warning: [^:]+\.qml:[0-9]+:[0-9]+: '
+  NOISE_6121="${AT}var declaration in block scope is hoisted to function scope( \[[a-z-]+\])?\$"
+  NOISE_6121="$NOISE_6121|${AT}Type not found in namespace \[unresolved-type\]\$"
+  NOISE_6121="$NOISE_6121|${AT}Member \"Color\" not found on type \"undefined\" \[missing-property\]\$"
+  NOISE_6121="$NOISE_6121|${AT}Type \"(BarWidget|Panel)\" can't be instantiated recursively \[type-instantiated-recursively\]\$"
+  NOISE_6121="$NOISE_6121|${AT}Member \"[A-Za-z]+\" not found on type (QQuickLoader|\(component in [A-Za-z]+\.qml\))::item with type QObject \[missing-property\]\$"
+  NOISE_6121="$NOISE_6121|${AT}Member \"running\" not found on type conversion to QObject \[missing-property\]\$"
   : > "$TMP/lint.real"
   count=0
   while IFS= read -r f; do
     count=$((count + 1))
     "$QMLLINT" "$f" > "$TMP/lint.one" 2>&1
-    grep -E "$LEVELS" "$TMP/lint.one" | grep -vE "$NOISE" | sed "s|^|$f: |" >> "$TMP/lint.real" || true
+    grep -E "$LEVELS" "$TMP/lint.one" | grep -vE "$NOISE" | grep -vE "$NOISE_6121" | sed "s|^|$f: |" >> "$TMP/lint.real" || true
   done < <(find . -name '*.qml' -not -path './.git/*' -not -path './.omarchy-ref/*' | sort)
   if [ -s "$TMP/lint.real" ]; then
     echo "qmllint: real problems in $(wc -l < "$TMP/lint.real") place(s) across $count file(s):"
