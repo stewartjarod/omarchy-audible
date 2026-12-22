@@ -63,7 +63,8 @@ One Service instance per shell. All surfaces get it as `service`.
 
 **Player** (read-only)
 `hasBook, playing, paused, loading (bool)`, `asin, title, subtitle, author (string)`,
-`coverUrl (string; file:// path if downloaded else https)`, `position, duration (seconds, real)`,
+`coverUrl (string; the file:// URL of a checked copy in the private cover cache, or "" while there is none)`,
+`position, duration (seconds, real)`,
 `speed (real)`, `chapters` = `PlayerModel.normalizeChapters(...)` output, `chapterIndex (int)`,
 `timeLeftSec` (book remaining at current speed), `chapterTimeLeftSec` (same, current chapter),
 `speedMin, speedMax, speedStep, skipSeconds` (from settings).

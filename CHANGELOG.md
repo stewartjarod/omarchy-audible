@@ -13,7 +13,7 @@ All notable changes to this plugin are listed here. The format follows
 - The cover saved with a downloaded book is no longer opened from the books folder. It is copied
   into the private cover cache first, and only when it is an ordinary file of yours, at most 2 MB,
   and really a JPEG or PNG. Links and other special files are refused, and the book then shows
-  Audible's cover instead. Your books folder itself can still be a link to another disk.
+  Audible's cover instead.
 - Covers already in the cache are checked again before they are used. A bad one is deleted and
   downloaded again.
 - Another program on your computer can ask the plugin to play, download or mark a book. Anything
