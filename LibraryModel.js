@@ -175,6 +175,11 @@ function normalize(item) {
   }
 }
 
+// Is this the ID of a book that can be played, downloaded or marked? Service checks it on everything that
+// comes in over IPC, where any program can call. It is the shape a downloaded book is found by on disk
+// (Service.asinFromPath); a book with any other ID could be downloaded but never played.
+function isAsin(a) { return typeof a === "string" && /^[A-Z0-9]{10}$/.test(a) }
+
 // Response text of `audible api GET /1.0/library` -> {books, error}.
 // Accepts the CLI envelope {error, result: {items}}, a bare {items}, or a bare array.
 function parseApiPage(jsonText) {
@@ -758,6 +763,7 @@ function formatMeta(book) {
 
 if (typeof module !== "undefined") module.exports = { stripHtml, clipText, describe, detailFacts, detailActions, wheelStep, seriesTitleOf, seriesKeyOf, seriesNumber, sortSeriesMembers, seriesIndex, nextUp, seriesTile, seriesSections, byStatus, recency,
   parseApiPage: parseApiPage,
+  isAsin: isAsin,
   normalize: normalize,
   merge: merge,
   filter: filter,

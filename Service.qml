@@ -163,6 +163,10 @@ Item {
     return m ? m[1] : ""
   }
 
+  // A book we have some business with: in the library, downloaded, or loaded now. The library list may
+  // still be loading while a book plays, so bookFor() alone is not the test.
+  function isKnown(a) { return bookFor(a) !== null || localAsins[a] === true || (a !== "" && asin === a) }
+
   function isLocal(a) {
     return localAsins[a] === true && !(downloads[a] && downloads[a].state === "downloading")
   }
@@ -252,7 +256,7 @@ Item {
   // A full listen: bump the count, start the book over next time, and take it out of "Continue listening".
   // Called automatically when mpv reaches the end, or by hand (the library's Ctrl+M).
   function markFinished(a) {
-    if (!a) return ""
+    if (!Lib.isAsin(a) || !isKnown(a)) return "Not a book in your library."
     var now = Date.now()
     // A book Audible already counts as finished is one listen before we add ours.
     var bk = bookFor(a)
@@ -274,7 +278,7 @@ Item {
   }
 
   function unmarkFinished(a) {
-    if (!a || !plays[a]) return "Not marked finished here."
+    if (!Lib.isAsin(a) || !plays[a]) return "Not marked finished here."
     var n = Math.max(0, (Number(plays[a].count) || 0) - 1)
     var prev = plays[a].prevResume
     var p = {}
@@ -297,7 +301,7 @@ Item {
   // there. The CLI's database still lists the files afterwards; a later download of the book sees
   // "already recorded" with no file and runDownload retries once with --force.
   function removeDownload(a) {
-    if (!/^[A-Z0-9]{10}$/.test(String(a || ""))) return "Not a valid book."
+    if (!Lib.isAsin(a)) return "Not a valid book."
     if (hasBook && asin === a) return "That book is loaded in the player. Open another book first."
     if (!isLocal(a)) return "It is not downloaded."
     run(Player.removeBookArgs(booksDir), function() {
@@ -598,15 +602,17 @@ Item {
   }
 
   function play(a) {
-    phoneSync.prefetch(a)   // HOOK(sync)
+    if (!Lib.isAsin(a)) { setupLog = "That is not a valid book."; return }
+    if (isKnown(a)) phoneSync.prefetch(a)   // HOOK(sync)
     var b = bookFor(a)
     if (b && b.listenable === false) {
       setupLog = "This title is not available to play with your current plan."
       return
     }
     if (isLocal(a)) { startPlayback(a); return }
+    var before = pendingPlay
     pendingPlay = a
-    download(a)
+    if (!download(a)) pendingPlay = before
   }
 
   // ======================================================================
@@ -663,12 +669,20 @@ Item {
     })
   }
 
+  readonly property int downloadQueueMax: 100
+  // False when the book is refused: not a valid ID, or too many are waiting already.
   function download(a) {
-    if (downloads[a] && (downloads[a].state === "queued" || downloads[a].state === "downloading")) return
+    if (!Lib.isAsin(a)) { setupLog = "That is not a valid book."; return false }
+    if (downloads[a] && (downloads[a].state === "queued" || downloads[a].state === "downloading")) return true
+    if (downloadQueue.length >= downloadQueueMax) {
+      setupLog = "Too many books are waiting to download. Try again when some are done."
+      return false
+    }
     downloads = withKey(downloads, a, { state: "queued", fraction: 0, error: "" })
     downloadQueue = downloadQueue.concat([a])
     rebuildBooks()
     pumpDownloads()
+    return true
   }
 
   function cancelDownload(a) {
@@ -693,9 +707,13 @@ Item {
     })
   }
 
+  // The failure is kept only for a known book. An unknown one is on no page that could show it, and
+  // these records would pile up if a program kept asking for made-up books.
   function failDownload(a, msg) {
     activeDownload = ""
-    downloads = withKey(downloads, a, { state: "failed", fraction: 0, error: msg })
+    var d = withKey(downloads, a, { state: "failed", fraction: 0, error: msg })
+    if (!isKnown(a)) delete d[a]
+    downloads = d
     if (pendingPlay === a) pendingPlay = ""
     setupLog = msg
     rebuildBooks()
@@ -719,7 +737,9 @@ Item {
   // may still list files that are gone ("already recorded"): try once more with --force. If the file is
   // still missing, say so instead of waiting for it forever.
   function runDownload(a, force) {
-    var argv = ["audible"].concat(Setup.downloadArgs(a, downloadQuality, force))
+    var argv
+    try { argv = ["audible"].concat(Setup.downloadArgs(a, downloadQuality, force)) }
+    catch (e) { failDownload(a, String(e.message || e)); return }   // or this one would block the queue for good
     run(argv, function(code, out, err) {
       if (code !== 0) { failDownload(a, String(err || out).split("\n")[0] || "Download failed"); return }
       scanLocal(function() {

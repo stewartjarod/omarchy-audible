@@ -16,6 +16,9 @@ All notable changes to this plugin are listed here. The format follows
   Audible's cover instead. Your books folder itself can still be a link to another disk.
 - Covers already in the cache are checked again before they are used. A bad one is deleted and
   downloaded again.
+- Another program on your computer can ask the plugin to play, download or mark a book. Anything
+  that is not a book ID is now refused. Before, one bad request could stop all downloads until the
+  shell was restarted. At most 100 books can wait to download.
 - Installing the Audible CLI downloads no more than the size of the release the plugin expects, so a
   wrong or endless download cannot fill your disk. The checksum is still checked before anything is
   unpacked.
