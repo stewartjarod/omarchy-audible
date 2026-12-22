@@ -66,13 +66,38 @@ function fetchInput(url) {
   return cacheName(url) + "\n" + COVER_HOST + "\n" + "url = \"" + url + "\"\n"
 }
 
-// Shell `case` patterns for an address that is not a public unicast one: this host, private,
-// link-local, shared (CGNAT), documentation, benchmarking, multicast and reserved IPv4; and for IPv6
-// anything outside global unicast 2000::/3, plus the documentation, Teredo and 6to4 ranges.
-var NON_PUBLIC_V4 = "0.*|10.*|127.*|169.254.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|192.168.*|" +
-  "100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*|192.0.0.*|192.0.2.*|" +
-  "198.1[89].*|198.51.100.*|203.0.113.*|22[4-9].*|2[3-5][0-9].*"
-var NON_PUBLIC_V6 = "2001:db8:*|2001:0:*|2001:00:*|2001:000:*|2001:0000:*|2002:*"
+// Shell function: is $1 (as getent prints it) a globally reachable unicast address? It refuses every
+// block in IANA's IPv4 and IPv6 special-purpose address registries (checked 2026-12-22), including the
+// few the registry marks reachable (AS112, AMT, anycast services: none of them serves covers), plus
+// multicast and all IPv6 outside 2000::/3. The shape is checked first and the ranges are compared as
+// numbers, so another spelling of a refused address (2001:0db8::1) or trailing text (1.2.3.4x, a zone
+// id) does not get through. Subshell bodies keep IFS and the positional parameters local.
+var PUBLIC_ADDR_FN =
+  "public4() ( " +
+    "case $1 in ''|*[!0-9.]*|.*|*.|*..*) exit 1;; esac; " +
+    "IFS=.; set -- $1; [ $# -eq 4 ] || exit 1; " +
+    "for o do case $o in 0?*|????*) exit 1;; esac; [ \"$o\" -le 255 ] || exit 1; done; " +
+    "[ \"$1\" -lt 224 ] || exit 1; " +                                          // multicast, reserved, broadcast
+    "case $1.$2.$3 in 0.*|10.*|127.*|169.254.*|192.168.*|198.1[89].*|" +
+      "192.0.0|192.0.2|192.31.196|192.52.193|192.88.99|192.175.48|198.51.100|203.0.113) exit 1;; esac; " +
+    "[ \"$1\" -eq 172 ] && [ \"$2\" -ge 16 ] && [ \"$2\" -le 31 ] && exit 1; " +
+    "[ \"$1\" -eq 100 ] && [ \"$2\" -ge 64 ] && [ \"$2\" -le 127 ] && exit 1; " +
+    "exit 0 ); " +
+  "public6() ( " +
+    "case $1 in ''|*[!0-9a-f:]*|:*|*:::*|*::*::*|*[!:]:) exit 1;; *::*) gap=1;; *) gap=0;; esac; " +
+    "IFS=:; set -- $1; n=0; " +
+    "for g do case $g in '') ;; ?????*) exit 1;; *) n=$((n + 1));; esac; done; " +
+    "if [ $gap = 1 ]; then [ $n -le 7 ]; else [ $n -eq 8 ]; fi || exit 1; " +
+    // an empty field is where `::` stands, so that group is zero
+    "a=$((0x$1)); b=$((0x${2:-0})); c=$((0x${3:-0})); " +
+    "[ $a -ge $((0x2000)) ] && [ $a -le $((0x3fff)) ] || exit 1; " +             // global unicast 2000::/3
+    "[ $a -eq $((0x2001)) ] && [ $b -lt $((0x200)) ] && exit 1; " +              // 2001::/23 (Teredo, ORCHID, ...)
+    "[ $a -eq $((0x2001)) ] && [ $b -eq $((0xdb8)) ] && exit 1; " +              // documentation
+    "[ $a -eq $((0x2002)) ] && exit 1; " +                                       // 6to4
+    "[ $a -eq $((0x2620)) ] && [ $b -eq $((0x4f)) ] && [ $c -eq $((0x8000)) ] && exit 1; " +   // AS112
+    "[ $a -eq $((0x3fff)) ] && [ $b -lt $((0x1000)) ] && exit 1; " +             // documentation 3fff::/20
+    "exit 0 ); " +
+  "public_addr() { case $1 in *:*) public6 \"$1\";; *) public4 \"$1\";; esac; }; "
 
 // Fetch one cover into dir. Exit 0 when the file is in place (already cached or fetched), non-zero
 // otherwise. The directory is made owner-only and must not be a symlink; the download lands in a
@@ -88,7 +113,7 @@ var NON_PUBLIC_V6 = "2001:db8:*|2001:0:*|2001:00:*|2001:000:*|2001:0000:*|2002:*
 function fetchArgs(dir) {
   var max = MAX_BYTES
   return ["sh", "-c",
-    "umask 077; d=$1; " +
+    "umask 077; d=$1; " + PUBLIC_ADDR_FN +
     "[ -L \"$d\" ] && exit 1; mkdir -p -m 700 -- \"$d\" && [ -O \"$d\" ] && [ ! -L \"$d\" ] && chmod 700 -- \"$d\" || exit 1; " +
     "IFS= read -r name || exit 1; " +
     "case $name in ''|*[!0-9a-f]*) exit 1;; esac; [ ${#name} -eq 16 ] || exit 1; " +
@@ -97,10 +122,7 @@ function fetchArgs(dir) {
     "[ -f \"$dest\" ] && [ ! -L \"$dest\" ] && exit 0; " +
     "addrs=$(getent ahosts \"$host\" | while read -r a rest; do echo \"$a\"; done | sort -u) || exit 1; " +
     "[ -n \"$addrs\" ] || exit 1; ip=; " +
-    "for a in $addrs; do case $a in " +
-      "*:*) case $a in " + NON_PUBLIC_V6 + ") exit 1;; [23]*) ;; *) exit 1;; esac;; " +
-      NON_PUBLIC_V4 + ") exit 1;; [0-9]*.[0-9]*.[0-9]*.[0-9]*) ;; *) exit 1;; esac; " +
-    "[ -n \"$ip\" ] || ip=$a; done; " +
+    "for a in $addrs; do public_addr \"$a\" || exit 1; [ -n \"$ip\" ] || ip=$a; done; " +
     "tmp=$(mktemp \"$d/.part.XXXXXX\") || exit 1; trap 'rm -f -- \"$tmp\"' EXIT; " +
     "rc=$( { { { printf 'resolve = \"%s:443:%s\"\\n' \"$host\" \"$ip\"; cat; } | curl -q -fsS --proto '=https' --noproxy '*' --max-time " + CURL_MAX_TIME_SEC +
     " --max-filesize " + max + " -K - -o - 3>&-; echo $? >&3; } | head -c " + (max + 1) + " >\"$tmp\"; } 3>&1 ); " +
