@@ -194,6 +194,7 @@ Item {
           }
         }, deadline: 960 })   // the sign-in server stops itself after 900 s
     rerenderSetup()
+    if (!loginWaiting) return   // it could not be started and is over already: nothing to watch
     loginPoll.restart()
     urlWatch.restart()
   }

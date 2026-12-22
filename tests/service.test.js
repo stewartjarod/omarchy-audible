@@ -293,6 +293,17 @@ test("the sign-in poll skips its tick while the last one is running", () => {
   assert.deepEqual(signals, [15], "a sign-in command that lingers is still stopped")
 })
 
+test("a sign-in that could not be started leaves nothing waiting or polling", () => {
+  for (const starts of [true, false]) {
+    let polls = 0
+    const timer = { seenTicks: 0, restart: () => polls++ }
+    const c = controller({ loginPoll: timer, urlWatch: timer, marketplaceGuess: () => "us", finishLogin() {} })
+    c.svc.run = (argv, done) => { if (starts) return {}; if (done) done(1, "", ""); return null }
+    loadQml("SetupController.qml", c, ["startLogin"]).startLogin()
+    assert.deepEqual([c.loginWaiting, polls], starts ? [true, 2] : [false, 0])
+  }
+})
+
 // ---------------------------------------------------------------- batches, one call after another
 
 // Answers the calls one by one with reply(call); fails when a second one is open at the same time.
