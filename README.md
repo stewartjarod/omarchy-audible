@@ -84,6 +84,7 @@ bar widget does not appear, restart the shell with `omarchy restart`.
    | What | Where |
    |---|---|
    | Plugin state, listening history, queue | `~/.local/state/jarod-audible/` |
+   | Cover images | `~/.cache/jarod-audible/` |
    | Downloaded books | `~/.local/share/audible/` |
    | The Audible CLI it installed | `~/.local/bin/audible` and `~/.config/audible/` |
    | The keyring entry holding the login-file password | `secret-tool clear service audible-rs account <name>` (`audible account list` shows `<name>`) |
@@ -331,6 +332,7 @@ come from the schema in `manifest.json`.
 | Listening history | `~/.local/state/jarod-audible/listening.json` | Seconds listened per day (and per book), for stats and the finish estimate. Stays on this computer |
 | Up next queue | `~/.local/state/jarod-audible/queue.json` | The ordered list of queued books |
 | Phone sync notes | `~/.local/state/jarod-audible/sync.json` | Which phone positions you accepted (only if you use it) |
+| Cover images | `~/.cache/jarod-audible/covers/` (readable by you only) | Each cover is downloaded once, or copied from a downloaded book, 2 MB at most. The plugin keeps up to 2,000 covers and 128 MB and deletes the oldest first. Safe to delete |
 | mpv control socket | `$XDG_RUNTIME_DIR/omarchy-audible-mpv.sock` (without `$XDG_RUNTIME_DIR`: `~/.local/state/jarod-audible/mpv.sock`, never `/tmp`) | Exists only while the audiobook player runs |
 
 ## Privacy and DRM
@@ -363,9 +365,10 @@ come from the schema in `manifest.json`.
   socket as demuxer options. They never appear in a command line. mpv decrypts
   the audio as it plays, and nothing decrypted is saved to disk.
 - **Network use is limited.** The plugin talks to Audible through audible-rs,
-  and loads cover images from the catalog's image addresses. It downloads
-  audible-rs from GitHub once, during install. Sign-in opens Amazon's page in
-  your browser; the local callback address is on `127.0.0.1`.
+  and downloads cover images only from Audible's image server
+  (`m.media-amazon.com`). It downloads audible-rs from GitHub once, during
+  install. Sign-in opens Amazon's page in your browser; the local callback
+  address is on `127.0.0.1`.
 
 ## Troubleshooting
 

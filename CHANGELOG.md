@@ -6,6 +6,24 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+- The check on the image server's address is stricter. It now refuses every address set aside for
+  special use, including a few it used to miss, and anything that is not written exactly like an
+  address.
+- The cover saved with a downloaded book is no longer opened from the books folder. It is copied
+  into the private cover cache first, and only when it is an ordinary file of yours, at most 2 MB,
+  and really a JPEG or PNG. Links and other special files are refused, and the book then shows
+  Audible's cover instead. Your books folder itself can still be a link to another disk.
+- Covers already in the cache are checked again before they are used. A bad one is deleted and
+  downloaded again.
+- Installing the Audible CLI downloads no more than the size of the release the plugin expects, so a
+  wrong or endless download cannot fill your disk. The checksum is still checked before anything is
+  unpacked.
+
+### Changed
+- The cover cache has a limit: 2,000 covers or 128 MB, whichever comes first. The oldest covers are
+  deleted first. The number of covers waiting to download is limited too.
+
 ## [0.2.5] - 2026-12-04
 
 ### Security
