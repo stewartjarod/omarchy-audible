@@ -7,6 +7,7 @@ import "SetupModel.js" as Setup
 import "ApiRequest.js" as Api
 import "ProcessModel.js" as Proc
 import "CoverModel.js" as Cover
+import "SingleFlight.js" as Flight
 
 // stewartjarod.audible service: the single owner of playback (mpv over IPC), the
 // Audible CLI, local state and the library overlay. Bar widgets are instantiated
@@ -654,19 +655,25 @@ Item {
       })
   }
 
-  function scanLocal(then) {
-    run(Player.listBooksArgs(booksDir), function(code, out) {
-      var asins = {}, files = {}
-      var lines = String(out).split("\n")
-      for (var i = 0; i < lines.length; i++) {
-        var a = asinFromPath(lines[i])
-        if (a) { asins[a] = true; files[a] = lines[i] }
-      }
-      localAsins = asins
-      localFiles = files
-      rebuildBooks()
-      if (typeof then === "function") then()
-    })
+  // Finds the downloaded books; `then` is called when localAsins is up to date. One scan at a time.
+  readonly property var scanFlight: Flight.create(function(over) { root.scanBooks(over) })
+  function scanLocal(then) { scanFlight.request(then) }
+
+  function scanBooks(over) {
+    var found = function(code, out) {
+      try {
+        var asins = {}, files = {}
+        var lines = String(out).split("\n")
+        for (var i = 0; i < lines.length; i++) {
+          var a = asinFromPath(lines[i])
+          if (a) { asins[a] = true; files[a] = lines[i] }
+        }
+        localAsins = asins
+        localFiles = files
+        rebuildBooks()
+      } finally { over() }
+    }
+    if (!run(Player.listBooksArgs(booksDir), found)) over()
   }
 
   readonly property int downloadQueueMax: 100
@@ -764,19 +771,24 @@ Item {
     interval: 1500
     repeat: true
     running: root.activeDownload !== ""
-    onTriggered: {
-      var a = root.activeDownload
-      if (a === "") return
-      // The ASIN comes in on stdin and the size is read through a redirect, so no argv names the book.
-      root.run(["sh", "-c", "IFS= read -r a || exit 0; for f in \"$1\"/\"$a\"/\"$a\".*.aaxc.part; do [ -f \"$f\" ] && wc -c < \"$f\"; break; done; true", "sh", root.booksDir], function(code, out) {
-        var size = Number(String(out).trim())
-        var b = root.bookFor(a)
-        var expected = b && b.runtimeSec > 0 ? b.runtimeSec * (downloadQuality === "normal" ? 8000 : 16000) : 0
-        if (!(size > 0) || !(expected > 0) || root.activeDownload !== a) return
-        root.downloads = root.withKey(root.downloads, a, { state: "downloading", fraction: Math.min(0.99, size / expected), error: "" })
-        if (!root.libraryOpen) root.rebuildBooks()   // the open library reads downloads live
-      }, { input: a + "\n" })
+    onTriggered: root.sizeFlight.tick()
+  }
+  readonly property var sizeFlight: Flight.create(function(over) { root.measureDownload(over) })
+  function measureDownload(over) {
+    var a = activeDownload
+    if (a === "") { over(); return }
+    // The ASIN comes in on stdin and the size is read through a redirect, so no argv names the book.
+    var measured = function(code, out) {
+      over()
+      var size = Number(String(out).trim())
+      var b = bookFor(a)
+      var expected = b && b.runtimeSec > 0 ? b.runtimeSec * (downloadQuality === "normal" ? 8000 : 16000) : 0
+      if (!(size > 0) || !(expected > 0) || activeDownload !== a) return
+      downloads = withKey(downloads, a, { state: "downloading", fraction: Math.min(0.99, size / expected), error: "" })
+      if (!libraryOpen) rebuildBooks()   // the open library reads downloads live
     }
+    if (!run(["sh", "-c", "IFS= read -r a || exit 0; for f in \"$1\"/\"$a\"/\"$a\".*.aaxc.part; do [ -f \"$f\" ] && wc -c < \"$f\"; break; done; true", "sh", booksDir],
+      measured, { input: a + "\n" })) over()
   }
 
   // ---- library overlay ----------------------------------------------------

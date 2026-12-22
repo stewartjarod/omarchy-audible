@@ -81,6 +81,17 @@ if ! grep -q 'Proc.wrap(argv, o.deadline)' Service.qml; then raw="$raw
 Service.qml: run() no longer uses Proc.wrap"; fi
 if [ -n "$raw" ]; then echo "$raw"; status=1; else echo "none"; fi
 
+# ------------------------------------------------------------------ timers do not pile commands up
+# A repeating timer that starts a command itself starts another one at every tick while the last hangs
+# (a marketplace review finding). Timers call tick() of a SingleFlight.js, which skips a tick then.
+echo "== timers start commands through SingleFlight"
+piles=$(grep -n -E 'onTriggered:.*(\.run\(|recheck\(|scanLocal\()' *.qml || true)
+for want in 'SetupController.qml:probeFlight' 'SetupController.qml:accountFlight' 'Service.qml:sizeFlight'; do
+  grep -q -E "onTriggered: (ctl|root)\.${want#*:}\.tick\(\)\$" "${want%%:*}" || piles="$piles
+${want%%:*}: no timer calls ${want#*:}.tick()"
+done
+if [ -n "$piles" ]; then echo "$piles"; status=1; else echo "none"; fi
+
 # ------------------------------------------------------------------ no remote images
 # Qt's pixmap loader reads a whole HTTP reply into memory before decoding, and sourceSize does not cap
 # the download, so a cover host could grow the shell's memory without bound (a marketplace review

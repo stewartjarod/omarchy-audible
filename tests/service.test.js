@@ -5,6 +5,7 @@ const assert = require("node:assert/strict")
 const { loadModel, loadQml } = require("./qml-functions.js")
 
 const Lib = loadModel("LibraryModel.js"), Player = loadModel("PlayerModel.js"), Setup = loadModel("SetupModel.js")
+const Flight = loadModel("SingleFlight.js")
 
 const ASIN = "B0SMPL0001"
 const asinOf = (i) => "B0" + String(i).padStart(8, "0")
@@ -13,17 +14,18 @@ const asinOf = (i) => "B0" + String(i).padStart(8, "0")
 function service(over) {
   const calls = []
   const s = Object.assign({
-    Lib, Player, Setup, calls,
+    Lib, Player, Setup, Flight, calls,
     run: (argv, done, o) => { calls.push(Object.assign({ argv, done }, o || {})); return {} },
     books: [], rawBooks: [], localAsins: {}, localFiles: {}, downloads: {}, resume: {}, plays: {},
     asin: "", hasBook: false, playing: false, loading: false, startingAsin: "", lastAsin: "", pendingPlay: "",
     downloadQueue: [], activeDownload: "", downloadQueueMax: 100, downloadSettingsOk: true, downloadDeadlineSec: 60,
-    downloadQuality: "high", booksDir: "/books", setupLog: "", speed: 1, volume: 100,
+    downloadQuality: "high", libraryOpen: false, booksDir: "/books", setupLog: "", speed: 1, volume: 100,
     prefetched: [], phoneSync: { prefetch: (a) => s.prefetched.push(a) },
     rebuildBooks() {}, saveSoon() {}, mpvSend() {}, whenLinked() {}, rememberPosition() {}, resumePosition: () => 0
   }, over)
   return loadQml("Service.qml", s, ["bookFor", "asinFromPath", "isKnown", "isLocal", "withKey", "play", "startPlayback", "download",
-    "pumpDownloads", "ensureDownloadSettings", "runDownload", "failDownload", "markFinished", "unmarkFinished"])
+    "pumpDownloads", "ensureDownloadSettings", "runDownload", "failDownload", "markFinished", "unmarkFinished",
+    "scanFlight", "scanLocal", "scanBooks", "sizeFlight", "measureDownload"])
 }
 
 // ---------------------------------------------------------------- what other programs can send over IPC
@@ -124,4 +126,149 @@ test("a voucher that is refused, or that takes over 10 seconds, ends the wait an
   assert.equal(s.loading, false)
   assert.match(s.setupLog, /^Could not read this book's license file/)
   assert.deepEqual(sent, [])
+})
+
+// ---------------------------------------------------------------- one command at a time
+
+const found = (...asins) => asins.map((a) => "/books/" + a + "/" + a + ".aaxc").join("\n")
+
+test("scanning again while a scan hangs starts one more scan, not one per request", () => {
+  const s = service(), answers = []
+  s.scanLocal()
+  for (let i = 0; i < 50; i++) s.scanLocal(() => answers.push(Object.keys(s.localAsins)))
+  assert.equal(s.calls.length, 1)
+  s.calls[0].done(0, found(asinOf(1)), "")
+  assert.equal(s.calls.length, 2)
+  assert.deepEqual(answers, [], "that scan started before they asked")
+  s.calls[1].done(0, found(asinOf(2)), "")
+  assert.equal(answers.length, 50)
+  assert.deepEqual(answers[0], [asinOf(2)])
+  assert.equal(s.calls.length, 2)
+})
+
+test("a scan that fails, or cannot start, still answers and does not block the next one", () => {
+  const s = service()
+  let answers = 0
+  s.scanLocal(() => answers++)
+  s.calls[0].done(124, "", "")
+  assert.equal(answers, 1)
+  const run = s.run
+  s.run = () => null
+  s.scanLocal(() => answers++)
+  s.run = () => { throw new Error("no") }
+  s.scanLocal(() => answers++)
+  assert.equal(answers, 3)
+  s.run = run
+  s.rebuildBooks = () => { throw new Error("a bug elsewhere") }
+  s.scanLocal(() => answers++)
+  assert.throws(() => s.calls[1].done(0, "", ""))
+  assert.equal(answers, 4)
+  s.scanLocal()
+  assert.equal(s.calls.length, 3)
+})
+
+test("a finished download is looked for by a scan that started after it", () => {
+  const s = service({ books: [{ asin: ASIN }] })
+  s.scanLocal()                                   // already going when the download ends
+  s.download(ASIN)
+  s.calls[1].done(0, "", "")
+  s.calls[0].done(0, "", "")                      // too early to have seen the file
+  assert.equal(s.downloads[ASIN].state, "downloading", "not judged by the old scan")
+  s.calls[2].done(0, found(ASIN), "")
+  assert.equal(s.downloads[ASIN].state, "done")
+  assert.equal(s.calls.length, 3, "no second download")
+})
+
+test("the download's progress is measured by one command at a time", () => {
+  const s = service({ books: [{ asin: ASIN, runtimeSec: 100 }] })
+  s.sizeFlight.tick()
+  assert.equal(s.calls.length, 0, "nothing is downloading")
+  s.activeDownload = ASIN
+  for (let i = 0; i < 10; i++) s.sizeFlight.tick()
+  assert.equal(s.calls.length, 1)
+  assert.ok(!s.calls[0].argv.join(" ").includes(ASIN))
+  s.calls[0].done(0, "800000\n", "")
+  assert.equal(s.downloads[ASIN].fraction, 0.5)
+  s.sizeFlight.tick()
+  s.calls[1].done(124, "", "")
+  s.sizeFlight.tick()
+  assert.equal(s.calls.length, 3)
+})
+
+// SetupController.qml, the same way.
+function controller(over) {
+  const calls = []
+  const c = Object.assign({
+    Setup, Flight, calls,
+    svc: { pinnedTag: Setup.PINNED_TAG, setupLog: "", hasUwsm: false, refreshLibrary() {}, scanLocal() {}, run: (argv, done, o) => { calls.push({ argv, done }); return {} } },
+    setup: {}, setupBusyId: "", loginUrl: "", loginWaiting: false, loginSeen: false, loginProc: null, lastProbe: null,
+    loginPoll: { seenTicks: 0 }, get ready() { return this.setup.ready === true }
+  }, over)
+  return loadQml("SetupController.qml", c, ["emptyProbe", "rerenderSetup", "probeFlight", "recheck", "ask", "probeSetup", "busyWith", "doneBusy",
+    "accountFlight", "pollAccount"])
+}
+
+// Answers the open commands of one check from the fixtures, so that it ends in the "ready" state.
+function answerProbe(c, from) {
+  const { readFileSync } = require("fs"), fx = (n) => readFileSync(require("path").join(__dirname, "..", "fixtures", n), "utf8")
+  c.calls[from].done(0, "audible\nmpv\nsecret-tool\n", "")
+  const [version, account, library] = c.calls.slice(from + 1)
+  version.done(0, fx("version.txt"), "")
+  library.done(0, fx("library-list.json"), "")
+  account.done(0, fx("account-list.json"), "")
+}
+
+test("setup checks do not pile up: 100 requests during one that hangs start one more", () => {
+  const c = controller()
+  let answers = 0
+  c.recheck(() => answers++)
+  for (let i = 0; i < 100; i++) { c.recheck(() => answers++); c.probeFlight.tick() }
+  assert.equal(c.calls.length, 1)
+  answerProbe(c, 0)
+  assert.equal(answers, 1)
+  assert.equal(c.calls.length, 5, "four commands for the first check, and the second has started")
+  answerProbe(c, 4)
+  assert.equal(answers, 101)
+  assert.equal(c.calls.length, 8)
+  assert.equal(c.setup.state, "ready")
+})
+
+test("a setup check answers once on every path, so setup cannot stick", () => {
+  let answers = 0
+  const each = (prepare, act) => {
+    const c = controller()
+    if (prepare) prepare(c)
+    answers = 0
+    c.recheck(() => answers++)
+    act(c)
+    assert.equal(answers, 1)
+    const n = c.calls.length
+    c.svc.run = (argv, done) => { c.calls.push({ argv, done }); return {} }
+    c.probeFlight.tick()
+    assert.equal(c.calls.length, n + 1, "and the next check can run")
+  }
+  each(null, (c) => c.calls[0].done(0, "mpv\n", ""))                                              // no CLI installed
+  each(null, (c) => { c.calls[0].done(0, "audible\n", ""); c.calls.slice(1).forEach((x) => x.done(124, "", "")) })   // all time out
+  each((c) => { c.svc.run = () => null }, () => {})                                               // no process could be created
+  each(null, (c) => {                                                                            // reading one answer throws
+    c.calls[0].done(0, "audible\n", "")
+    c.Setup = Object.assign({}, Setup, { parseAccountList() { throw new Error("a bug") } })
+    c.calls[1].done(0, "", "")
+    assert.throws(() => c.calls[2].done(0, "", ""))
+    c.Setup = Setup
+    c.calls[3].done(0, "", "")
+  })
+})
+
+test("the sign-in poll skips its tick while the last one is running", () => {
+  const signals = []
+  const c = controller({ loginWaiting: true, loginProc: { signal: (n) => signals.push(n) } })
+  const accounts = require("fs").readFileSync(require("path").join(__dirname, "..", "fixtures", "account-list.json"), "utf8")
+  for (let round = 0; round < 5; round++) {
+    for (let i = 0; i < 10; i++) c.accountFlight.tick()
+    assert.equal(c.calls.length, round + 1)
+    c.calls[round].done(0, accounts, "")
+  }
+  assert.equal(c.loginSeen, true)
+  assert.deepEqual(signals, [15], "a sign-in command that lingers is still stopped")
 })

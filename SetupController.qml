@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import "SetupModel.js" as Setup
 import "ProcessModel.js" as Proc
+import "SingleFlight.js" as Flight
 
 // First-run setup: probes the machine (audible CLI, mpv, account, library), turns that into the
 // onboarding state (SetupModel.detect), and runs the setup actions (install, sign in, save the
@@ -42,21 +43,32 @@ Item {
     if (ready && !wasReady) { svc.refreshLibrary(); svc.scanLocal() }
   }
 
-  function recheck(then) {
+  // Looks at the machine again; `then` is called when the answer is in. One check at a time: it is up to
+  // four commands, asked for by timers, IPC and every finished setup action.
+  readonly property var probeFlight: Flight.create(function(over) { ctl.probeSetup(over) })
+  function recheck(then) { probeFlight.request(then) }
+
+  // svc.run() that always answers, also when the process could not even be created.
+  function ask(argv, done) { if (!svc.run(argv, done)) done(1, "", "") }
+
+  function probeSetup(over) {
     var probe = emptyProbe()
-    svc.run(["sh", "-c", "for c in audible mpv secret-tool uwsm-app; do command -v \"$c\" >/dev/null 2>&1 && echo \"$c\"; done; true"], function(code, out) {
+    var end = function() { try { lastProbe = probe; rerenderSetup() } finally { over() } }
+    ask(["sh", "-c", "for c in audible mpv secret-tool uwsm-app; do command -v \"$c\" >/dev/null 2>&1 && echo \"$c\"; done; true"], function(code, out) {
       var have = {}
       String(out).split("\n").forEach(function(l) { if (l) have[l.trim()] = true })
       probe.audible.found = have["audible"] === true
       probe.mpv.found = have["mpv"] === true
       svc.hasUwsm = have["uwsm-app"] === true
       probe.secretTool.found = have["secret-tool"] === true
-      if (!probe.audible.found) { lastProbe = probe; rerenderSetup(); if (then) then(); return }
+      if (!probe.audible.found) { end(); return }
       var pending = 3
-      var finish = function() { if (--pending === 0) { lastProbe = probe; rerenderSetup(); if (then) then() } }
-      svc.run(["audible", "--version"], function(c, o) { probe.audible.version = String(o).trim(); finish() })
-      svc.run(["audible", "account", "list", "-o", "json"], function(c, o, e) { probe.accounts = Setup.parseAccountList(o, e); finish() })
-      svc.run(["audible", "library", "list", "-o", "json", "--limit", "1"], function(c, o, e) { probe.library = Setup.parseLibraryProbe(o, e, c); finish() })
+      var part = function(argv, take) {
+        ask(argv, function(c, o, e) { try { take(c, o, e) } finally { if (--pending === 0) end() } })
+      }
+      part(["audible", "--version"], function(c, o) { probe.audible.version = String(o).trim() })
+      part(["audible", "account", "list", "-o", "json"], function(c, o, e) { probe.accounts = Setup.parseAccountList(o, e) })
+      part(["audible", "library", "list", "-o", "json", "--limit", "1"], function(c, o, e) { probe.library = Setup.parseLibraryProbe(o, e, c) })
     })
   }
 
@@ -255,7 +267,7 @@ Item {
     repeat: true
     running: !ctl.ready && !ctl.loginWaiting && ctl.setupBusyId === "" && !ctl.previewing
       && ctl.setup && (ctl.setup.state === "no-account" || ctl.setup.state === "locked")
-    onTriggered: ctl.recheck()
+    onTriggered: ctl.probeFlight.tick()
   }
 
   function cancelLogin() {
@@ -275,11 +287,16 @@ Item {
     repeat: true
     running: ctl.loginWaiting
     property int seenTicks: 0
-    onTriggered: ctl.svc.run(["audible", "account", "list", "-o", "json"], function(c, o, e) {
+    onTriggered: ctl.accountFlight.tick()
+  }
+  readonly property var accountFlight: Flight.create(function(over) { ctl.pollAccount(over) })
+  function pollAccount(over) {
+    ask(["audible", "account", "list", "-o", "json"], function(c, o, e) {
+      over()
       var acc = Setup.parseAccountList(o, e)
-      if (!(acc.ok && acc.accounts.length > 0 && ctl.loginWaiting)) { loginPoll.seenTicks = 0; return }
-      if (!ctl.loginSeen) { ctl.loginSeen = true; ctl.svc.setupLog = "Signed in. Saving your login..." }
-      if (++loginPoll.seenTicks >= 5 && ctl.loginProc) ctl.loginProc.signal(15)   // lingering: ~15 s
+      if (!(acc.ok && acc.accounts.length > 0 && loginWaiting)) { loginPoll.seenTicks = 0; return }
+      if (!loginSeen) { loginSeen = true; svc.setupLog = "Signed in. Saving your login..." }
+      if (++loginPoll.seenTicks >= 5 && loginProc) loginProc.signal(15)   // lingering: ~15 s
     })
   }
 
