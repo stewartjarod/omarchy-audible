@@ -44,7 +44,7 @@ if (typeof module !== "undefined") module.exports = { fnA, fnB }
   of every surface. Mouse still works.
 - Study these as the style reference before writing: `/usr/share/omarchy/shell/Ui/KeyboardPanel.qml`,
   `Ui/PanelKeyCatcher.qml`, `plugins/emojis/Emojis.qml` (fullscreen overlay + type-to-filter),
-  `~/.config/omarchy/plugins/jarod.protonvpn/Panel.qml` (popup + key handling),
+  `~/.config/omarchy/plugins/stewartjarod.protonvpn/Panel.qml` (popup + key handling),
   `plugins/services/media/BarWidget.qml` (bar widget).
 - Every QML surface component declares `property var service: null` and reads/writes ONLY through
   the Service API below.
