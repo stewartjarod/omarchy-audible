@@ -24,6 +24,8 @@ All notable changes to this plugin are listed here. The format follows
   link in place of a book's audio file is no longer listed as a downloaded book.
 - The checks the plugin repeats (setup, sign-in, download progress, downloaded books) now run one at
   a time. Before, a check that got stuck was started again every few seconds.
+- Wishlist covers and phone positions are asked for in one request at a time, not all at once, and at
+  most 1,000 wishlist entries are read.
 - Installing the Audible CLI downloads no more than the size of the release the plugin expects, so a
   wrong or endless download cannot fill your disk. The checksum is still checked before anything is
   unpacked.

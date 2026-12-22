@@ -7,6 +7,7 @@
 
 var GROUPS = "contributors,product_desc,product_attrs,media,rating,series"
 var ASIN_RE = /^[A-Za-z0-9]{4,24}$/
+var MAX_ENTRIES = 1000   // wishlist entries kept from one reply, whatever it holds
 
 function isObj(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v)
@@ -58,7 +59,7 @@ function parseWishlist(text) {
   var list = Array.isArray(env.result) ? env.result : []
   var entries = []
   var seen = {}
-  for (var i = 0; i < list.length; i++) {
+  for (var i = 0; i < list.length && entries.length < MAX_ENTRIES; i++) {
     var e = list[i]
     if (!isObj(e)) continue
     var asin = cleanAsin(e.asin)
@@ -255,4 +256,4 @@ function removeRequest(asin, stateToken) {
   return apiRequest("DELETE", "/1.0/collections/" + WISHLIST_ID + "/items", { state_token: String(stateToken), asins: a })
 }
 
-if (typeof module !== "undefined") module.exports = { GROUPS, parseLength, parseEnvelope, parseWishlist, wishlistBook, wishlistBooks, inWishlist, productOf, simsOf, listArgs, productArgs, coverArgs, coverBatches, parseCovers, simsArgs, wishlistMetaRequest, parseStateToken, addRequest, removeRequest }
+if (typeof module !== "undefined") module.exports = { GROUPS, MAX_ENTRIES, parseLength, parseEnvelope, parseWishlist, wishlistBook, wishlistBooks, inWishlist, productOf, simsOf, listArgs, productArgs, coverArgs, coverBatches, parseCovers, simsArgs, wishlistMetaRequest, parseStateToken, addRequest, removeRequest }

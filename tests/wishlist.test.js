@@ -43,6 +43,15 @@ test("parseWishlist reads the scrubbed fixture into entries with lengths in seco
   assert.equal(first.added, "2026-01-01")
 })
 
+test("parseWishlist keeps at most 1000 entries of a reply", () => {
+  const reply = (n) => JSON.stringify({ error: null, result: Array.from({ length: n }, (_, i) => ({ asin: "B0" + String(i).padStart(8, "0"), title: "T" })) })
+  assert.equal(W.parseWishlist(reply(1000)).entries.length, 1000)
+  const res = W.parseWishlist(reply(5000))
+  assert.equal(res.ok, true)
+  assert.equal(res.entries.length, 1000)
+  assert.equal(res.entries[0].asin, "B000000000")
+})
+
 test("parseWishlist drops bad rows and duplicates and reports envelope errors", () => {
   const text = JSON.stringify({ error: null, result: [
     { asin: "GOOD000001", title: "A", authors: "X", length: "1h", added: "2026-01-01", publication: "-" },

@@ -1,6 +1,7 @@
 import QtQuick
 import "LibraryModel.js" as Lib
 import "WishlistModel.js" as W
+import "SingleFlight.js" as Flight
 
 // Catalog and wishlist access for the library. Everything here is READ-ONLY except the two wishlist
 // changes (add / remove), which run only after an explicit second press on the same book
@@ -154,23 +155,33 @@ Item {
     })
   }
 
-  // Covers for wishlist tiles, read-only, in batches of 50. Failures just leave letter placeholders.
+  // Covers for wishlist tiles, read-only, in batches of 50, one call at a time. Failures just leave
+  // letter placeholders.
   function fetchWishCovers() {
     var asins = root.wishEntries.map(function (e) { return e.asin })
-    var batches = W.coverBatches(asins, root.wishCovers)
-    batches.forEach(function (batch) {
-      var argv = W.coverArgs(batch)
-      if (!argv) return
-      root.svc.run(argv, function (code, out) {
+    root.coverBatches = W.coverBatches(asins, root.wishCovers)
+    root.coverFlight.request()
+  }
+  property var coverBatches: []      // still to ask for
+  readonly property var coverFlight: Flight.create(function(over) { root.fetchCoverBatch(over) })
+  function fetchCoverBatch(over) {
+    var batch = root.coverBatches[0]
+    if (!batch) { over(); return }
+    root.coverBatches = root.coverBatches.slice(1)
+    var got = function (code, out) {
+      try {
         var env = W.parseEnvelope(out)
-        if (code !== 0 || !env.ok) return
-        var found = W.parseCovers(env.result)
+        var found = code === 0 && env.ok ? W.parseCovers(env.result) : {}
         var merged = {}
         for (var k in root.wishCovers) merged[k] = root.wishCovers[k]
-        for (var f in found) merged[f] = found[f]
+        batch.forEach(function (a) { if (found[a]) merged[a] = found[a] })   // only what was asked for
         root.wishCovers = merged
-      })
-    })
+      } finally {
+        over()
+        if (root.coverBatches.length > 0) root.coverFlight.request()
+      }
+    }
+    if (!root.svc.run(W.coverArgs(batch), got)) { root.coverBatches = []; over() }
   }
 
   // ---- wishlist changes (guarded) -------------------------------------------------------------

@@ -19,6 +19,7 @@
 var TOLERANCE_SEC = 120        // phone must be this far ahead (or behind) before we offer or push
 var END_GUARD_SEC = 60         // positions this close to the end count as "finished", like resumePosition
 var PULL_BATCH = 25            // ASINs per lastpositions call
+var PULL_MAX = 1001            // books waiting to be asked about: a full library reply (1000) and the last book
 var PULL_MAX_AGE_MS = 10 * 60 * 1000
 var PUSH_PLAY_INTERVAL_MS = 3 * 60 * 1000   // while playing: at most one write per 3 min
 var PUSH_PAUSE_INTERVAL_MS = 10 * 1000      // paused or stopped: quick, but never a burst
@@ -87,12 +88,6 @@ function apiRequest(method, path, query, body) {
 // Always GET: the pull path must never be able to write.
 function buildPullRequest(asins) {
   return apiRequest("GET", "/1.0/annotations/lastpositions", { asins: asins.join(",") })
-}
-
-function chunk(list, n) {
-  var out = []
-  for (var i = 0; i < list.length; i += n) out.push(list.slice(i, i + n))
-  return out
 }
 
 // Which books are worth asking the phone about: not finished, started or downloaded,
@@ -300,12 +295,26 @@ function needsPull(fetchedAtMs, nowMs) {
   return !fetchedAtMs || (Number(nowMs) - Number(fetchedAtMs)) > PULL_MAX_AGE_MS
 }
 
+// Which of these ASINs still have to be asked about, in order: each once, none with a fresh answer in
+// `phone`, at most PULL_MAX.
+function pullWanted(list, phone, nowMs) {
+  var out = []
+  var seen = {}
+  for (var i = 0; i < list.length && out.length < PULL_MAX; i++) {
+    var a = list[i]
+    if (!a || seen[a]) continue
+    seen[a] = true
+    if (!phone[a] || needsPull(phone[a].fetchedAt, nowMs)) out.push(a)
+  }
+  return out
+}
+
 if (typeof module !== "undefined") module.exports = {
   TOLERANCE_SEC: TOLERANCE_SEC, END_GUARD_SEC: END_GUARD_SEC, PULL_BATCH: PULL_BATCH,
   parseTimestamp: parseTimestamp, friendlyError: friendlyError, parseLastPositions: parseLastPositions,
-  buildPullRequest: buildPullRequest, chunk: chunk, pullCandidates: pullCandidates, localBaseline: localBaseline,
+  buildPullRequest: buildPullRequest, pullCandidates: pullCandidates, localBaseline: localBaseline,
   decide: decide, formatHm: formatHm, chapterNumberAt: chapterNumberAt, formatPosition: formatPosition,
   SKEW_MS: SKEW_MS, backoffMs: backoffMs, pushMode: pushMode, isAsin: isAsin, callSucceeded: callSucceeded,
   buildAcrRequest: buildAcrRequest, parseAcr: parseAcr, buildPushRequest: buildPushRequest, pushRefusal: pushRefusal, pushPosition: pushPosition,
-  shouldPush: shouldPush, needsPull: needsPull
+  shouldPush: shouldPush, needsPull: needsPull, pullWanted: pullWanted, PULL_MAX: PULL_MAX
 }

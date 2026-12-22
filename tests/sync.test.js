@@ -68,9 +68,15 @@ test("buildPullRequest is always a GET with a comma list of ASINs, sent as a req
     { api: true, method: "GET", path: "/1.0/annotations/lastpositions", query: { asins: "A1,A2" } })
 })
 
-test("chunk splits into batches", () => {
-  assert.deepEqual(M.chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]])
-  assert.deepEqual(M.chunk([], 25), [])
+test("pullWanted: each book once, fresh answers left out, and a full library fits under the cap", () => {
+  const now = 1e12
+  const phone = { FRESH: { fetchedAt: now - 1000 }, OLD: { fetchedAt: now - 3600e3 } }
+  assert.deepEqual(M.pullWanted(["NEW", "FRESH", "OLD", "NEW", "", undefined], phone, now), ["NEW", "OLD"])
+  const books = Array.from({ length: 1000 }, (_, i) => ({ asin: "BOOK" + i, percentComplete: 5 }))
+  const all = M.pullCandidates(books, {}, "LAST")          // refreshLibrary asks for 1000 books
+  assert.equal(all.length, 1001)
+  assert.deepEqual(M.pullWanted(all, {}, now), all)
+  assert.equal(M.pullWanted(Array.from({ length: 50000 }, (_, i) => "X" + i), {}, now).length, M.PULL_MAX)
 })
 
 test("pullCandidates skips finished and unlistenable books, keeps started, downloaded and last", () => {

@@ -272,3 +272,85 @@ test("the sign-in poll skips its tick while the last one is running", () => {
   assert.equal(c.loginSeen, true)
   assert.deepEqual(signals, [15], "a sign-in command that lingers is still stopped")
 })
+
+// ---------------------------------------------------------------- batches, one call after another
+
+// Answers the calls one by one with reply(call); fails when a second one is open at the same time.
+function answerAll(calls, reply) {
+  for (let i = 0; i < calls.length; i++) {
+    assert.equal(calls.length, i + 1, "one call at a time")
+    calls[i].done(...reply(calls[i]))
+  }
+}
+
+function catalog(count) {
+  const calls = []
+  const c = {
+    W: loadModel("WishlistModel.js"), Flight, calls, wishCovers: {}, coverBatches: [],
+    wishEntries: Array.from({ length: count }, (_, i) => ({ asin: asinOf(i) })),
+    svc: { run: (req, done) => { calls.push({ req, done }); return {} } }
+  }
+  return loadQml("Catalog.qml", c, ["fetchWishCovers", "coverFlight", "fetchCoverBatch"])
+}
+
+const COVER = "https://m.media-amazon.com/images/I/a.jpg"
+const coverReply = (asins) => JSON.stringify({ error: null, result: { products: asins.map((asin) => ({ asin, product_images: { 500: COVER } })) } })
+
+test("wishlist covers: every batch is asked for, one after another, also when one fails", () => {
+  const c = catalog(1000)
+  c.fetchWishCovers()
+  let n = 0
+  answerAll(c.calls, (call) => n++ === 3 ? [1, "", "no network"] : [0, coverReply(call.req.query.asins.split(",")), ""])
+  assert.equal(c.calls.length, 20)
+  assert.equal(Object.keys(c.wishCovers).length, 950)
+  c.fetchWishCovers()                                  // the next refresh asks only for what is missing
+  assert.equal(c.calls.length, 21)
+  assert.equal(c.calls[20].req.query.asins.split(",").length, 50)
+})
+
+test("wishlist covers: only books that were asked for are kept from a reply", () => {
+  const c = catalog(1)
+  c.fetchWishCovers()
+  c.calls[0].done(0, coverReply([asinOf(0), asinOf(1), asinOf(2)]), "")
+  assert.deepEqual(Object.keys(c.wishCovers), [asinOf(0)])
+})
+
+function sync() {
+  const calls = []
+  const s = {
+    SyncModel: loadModel("SyncModel.js"), Flight, calls, phone: {}, pullWaiting: [], pullNextMs: 0, pullFailures: 0, status: "", recompute() {},
+    service: { run: (req, done) => { calls.push({ req, done }); return {} } }
+  }
+  return loadQml("Sync.qml", s, ["pullAsins", "pullFlight", "runPull"])
+}
+const many = (n) => Array.from({ length: n }, (_, i) => asinOf(i))
+const positions = JSON.stringify({ error: null, result: { asin_last_position_heard_annots: [] } })
+
+test("phone positions: a full library is asked about in batches, one after another", () => {
+  const s = sync()
+  s.pullAsins(many(1001))
+  s.pullAsins(many(1001))                              // the library list changed meanwhile
+  answerAll(s.calls, () => [0, positions, ""])
+  assert.equal(s.calls.length, 41)
+  assert.equal(Object.keys(s.phone).length, 1001)
+})
+
+test("phone positions: the book that is about to play goes before the rest of the library", () => {
+  const s = sync()
+  s.pullAsins(many(100))
+  s.pullAsins([ASIN])
+  s.calls[0].done(0, positions, "")
+  assert.equal(s.calls[1].req.query.asins.split(",")[0], ASIN)
+})
+
+test("phone positions: after a failure nothing more is asked until the wait is over", () => {
+  const s = sync()
+  s.pullAsins(many(100))
+  s.calls[0].done(1, "", "timed out")
+  s.pullAsins(many(100))
+  assert.equal(s.calls.length, 1)
+  assert.equal(s.pullFailures, 1)
+  s.pullNextMs = 0
+  s.pullAsins(many(100))
+  assert.equal(s.calls.length, 2)
+})

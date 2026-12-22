@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell.Io
 import "SyncModel.js" as SyncModel
+import "SingleFlight.js" as Flight
 
 // Keeps the listening position in step with Audible. Owned by Service (one instance per shell).
 //   PULL (on by default, setting syncPullFromAudible): reads the phone's last position in the
@@ -98,41 +99,48 @@ Item {
     pullAsins(SyncModel.pullCandidates(service.books, service.localAsins, service.lastAsin))
   }
 
+  // Asks for these first, then for what was waiting already. One call at a time, PULL_BATCH books each.
   function pullAsins(list) {
     var now = Date.now()
     if (now < pullNextMs) return
-    var want = []
-    for (var i = 0; i < list.length; i++) {
-      var p = phone[list[i]]
-      if (!p || SyncModel.needsPull(p.fetchedAt, now)) want.push(list[i])
-    }
-    if (want.length === 0) return
-    var batches = SyncModel.chunk(want, SyncModel.PULL_BATCH)
-    for (var b = 0; b < batches.length; b++) runPull(batches[b])
+    pullWaiting = SyncModel.pullWanted(list.concat(pullWaiting), phone, now)
+    if (pullWaiting.length > 0) pullFlight.request()
   }
 
-  function runPull(asins) {
-    if (!service) return
+  property var pullWaiting: []    // asins still to ask about
+  readonly property var pullFlight: Flight.create(function(over) { root.runPull(over) })
+  function runPull(over) {
     var stamp = Date.now()
-    service.run(SyncModel.buildPullRequest(asins), function(code, out, err) {
-      var r = code === 0 ? SyncModel.parseLastPositions(out) : { ok: false, positions: {}, error: SyncModel.friendlyError(err || out) }
-      if (!r.ok) {
-        pullFailures++
-        pullNextMs = Date.now() + SyncModel.backoffMs(pullFailures)
-        status = r.error
-        return
+    var want = service ? SyncModel.pullWanted(pullWaiting, phone, stamp) : []
+    var asins = want.slice(0, SyncModel.PULL_BATCH)
+    pullWaiting = want.slice(SyncModel.PULL_BATCH)
+    if (asins.length === 0) { over(); return }
+    var got = function(code, out, err) {
+      try {
+        var r = code === 0 ? SyncModel.parseLastPositions(out) : { ok: false, positions: {}, error: SyncModel.friendlyError(err || out) }
+        if (!r.ok) {
+          pullFailures++
+          pullNextMs = Date.now() + SyncModel.backoffMs(pullFailures)
+          pullWaiting = []   // the next library or book change asks again, once the wait is over
+          status = r.error
+          return
+        }
+        pullFailures = 0
+        pullNextMs = 0
+        var next = Object.assign({}, phone)
+        for (var i = 0; i < asins.length; i++) {
+          var rec = r.positions[asins[i]]
+          next[asins[i]] = rec ? Object.assign({}, rec, { fetchedAt: stamp })
+                               : { positionSec: 0, updatedAt: 0, exists: false, fetchedAt: stamp }
+        }
+        phone = next
+        recompute()
+      } finally {
+        over()
+        if (pullWaiting.length > 0) pullFlight.request()
       }
-      pullFailures = 0
-      pullNextMs = 0
-      var next = Object.assign({}, phone)
-      for (var i = 0; i < asins.length; i++) {
-        var rec = r.positions[asins[i]]
-        next[asins[i]] = rec ? Object.assign({}, rec, { fetchedAt: stamp })
-                             : { positionSec: 0, updatedAt: 0, exists: false, fetchedAt: stamp }
-      }
-      phone = next
-      recompute()
-    })
+    }
+    if (!service.run(SyncModel.buildPullRequest(asins), got)) { pullWaiting = []; over() }
   }
 
   // The offer for the book that matters now: the loaded one, else the one we would continue.
