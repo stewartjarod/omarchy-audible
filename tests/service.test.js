@@ -128,6 +128,19 @@ test("a voucher that is refused, or that takes over 10 seconds, ends the wait an
   assert.deepEqual(sent, [])
 })
 
+test("a command that could not be started is answered as a failure, so nothing waits for it", () => {
+  const Api = loadModel("ApiRequest.js"), Proc = loadModel("ProcessModel.js")
+  const none = { createObject: () => null }
+  for (const [argv, opts] of [[["true"], {}], [["true"], { line: () => {} }], [Api.request("GET", "/1.0/library", {}), {}], [Api.request("GET", "not a path", {}), {}]]) {
+    const s = loadQml("Service.qml", { Api, Proc, cmdComponent: none, cmdLinesComponent: none }, ["run"])
+    const codes = []
+    assert.equal(s.run(argv, (code) => codes.push(code), opts), null)
+    assert.equal(codes.length, 1)
+    assert.notEqual(codes[0], 0)
+    assert.equal(s.run(argv, null, opts), null)
+  }
+})
+
 // ---------------------------------------------------------------- one command at a time
 
 const found = (...asins) => asins.map((a) => "/books/" + a + "/" + a + ".aaxc").join("\n")
@@ -153,7 +166,7 @@ test("a scan that fails, or cannot start, still answers and does not block the n
   s.calls[0].done(124, "", "")
   assert.equal(answers, 1)
   const run = s.run
-  s.run = () => null
+  s.run = (argv, done) => { done(1, "", ""); return null }
   s.scanLocal(() => answers++)
   s.run = () => { throw new Error("no") }
   s.scanLocal(() => answers++)
@@ -204,7 +217,7 @@ function controller(over) {
     setup: {}, setupBusyId: "", loginUrl: "", loginWaiting: false, loginSeen: false, loginProc: null, lastProbe: null,
     loginPoll: { seenTicks: 0 }, get ready() { return this.setup.ready === true }
   }, over)
-  return loadQml("SetupController.qml", c, ["emptyProbe", "rerenderSetup", "probeFlight", "recheck", "ask", "probeSetup", "busyWith", "doneBusy",
+  return loadQml("SetupController.qml", c, ["emptyProbe", "rerenderSetup", "probeFlight", "recheck", "probeSetup", "busyWith", "doneBusy",
     "accountFlight", "pollAccount"])
 }
 
@@ -249,7 +262,7 @@ test("a setup check answers once on every path, so setup cannot stick", () => {
   }
   each(null, (c) => c.calls[0].done(0, "mpv\n", ""))                                              // no CLI installed
   each(null, (c) => { c.calls[0].done(0, "audible\n", ""); c.calls.slice(1).forEach((x) => x.done(124, "", "")) })   // all time out
-  each((c) => { c.svc.run = () => null }, () => {})                                               // no process could be created
+  each((c) => { c.svc.run = (argv, done) => { done(1, "", ""); return null } }, () => {})          // no process could be created
   each(null, (c) => {                                                                            // reading one answer throws
     c.calls[0].done(0, "audible\n", "")
     c.Setup = Object.assign({}, Setup, { parseAccountList() { throw new Error("a bug") } })

@@ -48,13 +48,10 @@ Item {
   readonly property var probeFlight: Flight.create(function(over) { ctl.probeSetup(over) })
   function recheck(then) { probeFlight.request(then) }
 
-  // svc.run() that always answers, also when the process could not even be created.
-  function ask(argv, done) { if (!svc.run(argv, done)) done(1, "", "") }
-
   function probeSetup(over) {
     var probe = emptyProbe()
     var end = function() { try { lastProbe = probe; rerenderSetup() } finally { over() } }
-    ask(["sh", "-c", "for c in audible mpv secret-tool uwsm-app; do command -v \"$c\" >/dev/null 2>&1 && echo \"$c\"; done; true"], function(code, out) {
+    svc.run(["sh", "-c", "for c in audible mpv secret-tool uwsm-app; do command -v \"$c\" >/dev/null 2>&1 && echo \"$c\"; done; true"], function(code, out) {
       var have = {}
       String(out).split("\n").forEach(function(l) { if (l) have[l.trim()] = true })
       probe.audible.found = have["audible"] === true
@@ -64,7 +61,7 @@ Item {
       if (!probe.audible.found) { end(); return }
       var pending = 3
       var part = function(argv, take) {
-        ask(argv, function(c, o, e) { try { take(c, o, e) } finally { if (--pending === 0) end() } })
+        svc.run(argv, function(c, o, e) { try { take(c, o, e) } finally { if (--pending === 0) end() } })
       }
       part(["audible", "--version"], function(c, o) { probe.audible.version = String(o).trim() })
       part(["audible", "account", "list", "-o", "json"], function(c, o, e) { probe.accounts = Setup.parseAccountList(o, e) })
@@ -291,7 +288,7 @@ Item {
   }
   readonly property var accountFlight: Flight.create(function(over) { ctl.pollAccount(over) })
   function pollAccount(over) {
-    ask(["audible", "account", "list", "-o", "json"], function(c, o, e) {
+    svc.run(["audible", "account", "list", "-o", "json"], function(c, o, e) {
       over()
       var acc = Setup.parseAccountList(o, e)
       if (!(acc.ok && acc.accounts.length > 0 && loginWaiting)) { loginPoll.seenTicks = 0; return }

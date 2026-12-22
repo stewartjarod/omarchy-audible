@@ -129,7 +129,8 @@ Item {
   Component { id: cmdComponent; Cmd {} }
   Component { id: cmdLinesComponent; CmdLines {} }
 
-  // run(argv, done(exitCode, stdout, stderr), {line, input, env, deadline}) -> Process
+  // run(argv, done(exitCode, stdout, stderr), {line, input, env, deadline}) -> Process, or null when it could
+  // not be started. `done` is called once either way.
   // Every command gets a fixed PATH (system directories, then ~/.local/bin for audible-rs), a
   // deadline (`deadline` seconds, default 120; exit 124 when it is hit) and byte ceilings on its
   // output: see ProcessModel.js.
@@ -148,7 +149,7 @@ Item {
     var p = o.line
       ? cmdLinesComponent.createObject(root, { command: wrapped, done: done || null, line: o.line, input: o.input || "", extraEnv: o.env || null })
       : cmdComponent.createObject(root, { command: wrapped, done: done || null, input: o.input || "", extraEnv: o.env || null })
-    if (!p) return null
+    if (!p) { if (typeof done === "function") done(1, "", "Could not start a command."); return null }
     p.running = true
     return p
   }
@@ -673,7 +674,7 @@ Item {
         rebuildBooks()
       } finally { over() }
     }
-    if (!run(Player.listBooksArgs(booksDir), found)) over()
+    run(Player.listBooksArgs(booksDir), found)
   }
 
   readonly property int downloadQueueMax: 100
@@ -787,8 +788,8 @@ Item {
       downloads = withKey(downloads, a, { state: "downloading", fraction: Math.min(0.99, size / expected), error: "" })
       if (!libraryOpen) rebuildBooks()   // the open library reads downloads live
     }
-    if (!run(["sh", "-c", "IFS= read -r a || exit 0; for f in \"$1\"/\"$a\"/\"$a\".*.aaxc.part; do [ -f \"$f\" ] && wc -c < \"$f\"; break; done; true", "sh", booksDir],
-      measured, { input: a + "\n" })) over()
+    run(["sh", "-c", "IFS= read -r a || exit 0; for f in \"$1\"/\"$a\"/\"$a\".*.aaxc.part; do [ -f \"$f\" ] && wc -c < \"$f\"; break; done; true", "sh", booksDir],
+      measured, { input: a + "\n" })
   }
 
   // ---- library overlay ----------------------------------------------------
@@ -962,7 +963,7 @@ Item {
       pumpCovers()
     }
     var argv = job.local ? Cover.importArgs(coverDir, booksDir) : Cover.fetchArgs(coverDir)
-    if (!run(argv, over, { input: job.input, deadline: Cover.DEADLINE_SEC })) over(1)
+    run(argv, over, { input: job.input, deadline: Cover.DEADLINE_SEC })
   }
 
   function sweepCovers() {
@@ -971,7 +972,7 @@ Item {
       publishCovers()
       pumpCovers()
     }
-    if (!run(Cover.sweepArgs(coverDir), over, { deadline: Cover.DEADLINE_SEC })) over(1, "")
+    run(Cover.sweepArgs(coverDir), over, { deadline: Cover.DEADLINE_SEC })
   }
 
   function publishCovers() { if (coverReady !== coverJobs.ready) coverReady = coverJobs.ready }

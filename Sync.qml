@@ -140,7 +140,7 @@ Item {
         if (pullWaiting.length > 0) pullFlight.request()
       }
     }
-    if (!service.run(SyncModel.buildPullRequest(asins), got)) { pullWaiting = []; over() }
+    service.run(SyncModel.buildPullRequest(asins), got)
   }
 
   // The offer for the book that matters now: the loaded one, else the one we would continue.

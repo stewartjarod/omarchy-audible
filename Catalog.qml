@@ -181,7 +181,7 @@ Item {
         if (root.coverBatches.length > 0) root.coverFlight.request()
       }
     }
-    if (!root.svc.run(W.coverArgs(batch), got)) { root.coverBatches = []; over() }
+    root.svc.run(W.coverArgs(batch), got)
   }
 
   // ---- wishlist changes (guarded) -------------------------------------------------------------
