@@ -19,6 +19,9 @@ All notable changes to this plugin are listed here. The format follows
 - Another program on your computer can ask the plugin to play, download or mark a book. Anything
   that is not a book ID is now refused. Before, one bad request could stop all downloads until the
   shell was restarted. At most 100 books can wait to download.
+- The file that holds a book's key is read only from the books folder, and only when it is an ordinary
+  file of yours. If it cannot be read within 10 seconds, the player says so instead of waiting. A
+  link in place of a book's audio file is no longer listed as a downloaded book.
 - Installing the Audible CLI downloads no more than the size of the release the plugin expects, so a
   wrong or endless download cannot fill your disk. The checksum is still checked before anything is
   unpacked.

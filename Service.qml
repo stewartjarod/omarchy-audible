@@ -584,7 +584,7 @@ Item {
     // The voucher holds the AAXC key and iv. It is read into memory and handed to mpv over its IPC
     // socket as demuxer options, so it never appears in a command line and no decrypted copy is written.
     // Its path (named by the ASIN) goes in on stdin too.
-    run(Player.readVoucherArgs(), function(code, out) {
+    run(Player.readVoucherArgs(booksDir), function(code, out) {
       var voucher = null
       try { voucher = JSON.parse(out) } catch (e) { }
       var cmds = Player.loadCommands(file, voucher, { start: start, speed: speed, volume: Math.round(volume) })
@@ -596,7 +596,7 @@ Item {
       whenLinked(function() {
         for (var i = 0; i < cmds.length; i++) mpvSend(cmds[i])
       })
-    }, { input: String(file).replace(/\.aaxc$/, ".voucher") + "\n" })
+    }, { input: String(file).replace(/\.aaxc$/, ".voucher") + "\n", deadline: Player.VOUCHER_DEADLINE_SEC })
     lastAsin = a
     saveSoon()
   }
@@ -655,7 +655,7 @@ Item {
   }
 
   function scanLocal(then) {
-    run(["sh", "-c", "find \"$1\" -maxdepth 2 -name '*.aaxc' 2>/dev/null; true", "sh", booksDir], function(code, out) {
+    run(Player.listBooksArgs(booksDir), function(code, out) {
       var asins = {}, files = {}
       var lines = String(out).split("\n")
       for (var i = 0; i < lines.length; i++) {

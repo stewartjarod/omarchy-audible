@@ -339,16 +339,33 @@ function removeBookArgs(booksDir) {
     "sh", String(booksDir)]
 }
 
-// argv that prints a book's .voucher (the AAXC key and iv), its path read from stdin so the ASIN in
-// it is in no argv. Only a regular *.voucher file (no symlink, no FIFO), at most 64 KiB.
-function readVoucherArgs() {
+// argv that lists the downloaded books, one path per line. Regular files only: mpv opens these paths by
+// name, so a symlink or a FIFO is not offered as a book.
+function listBooksArgs(booksDir) {
+  return ["sh", "-c", "find \"$1\" -maxdepth 2 -type f -name '*.aaxc' 2>/dev/null; true", "sh", String(booksDir)]
+}
+
+// argv that prints a book's .voucher (the AAXC key and iv), at most 64 KiB. $1 is the books folder; the
+// file's path is read from stdin, so the ASIN in it is in no argv. Like CoverModel.importArgs: the books
+// folder may be a symlink and is resolved, below it nothing may be. The shell opens the file and then
+// checks what it opened: that path under the resolved folder, a regular file of ours. So `..`, a
+// symlinked book folder, or a file swapped after the first test is not read. A FIFO swapped in at that
+// moment can hold the open; the command's deadline ends it.
+var VOUCHER_DEADLINE_SEC = 10
+function readVoucherArgs(booksDir) {
   return ["sh", "-c",
-    "IFS= read -r f || exit 1; case $f in /*.voucher) ;; *) exit 1;; esac; " +
-    "[ -f \"$f\" ] && [ ! -L \"$f\" ] || exit 1; exec head -c 65536 < \"$f\""]
+    "IFS= read -r f || exit 1; case $f in \"$1\"/*.voucher) ;; *) exit 1;; esac; f=${f#\"$1\"/}; " +
+    "cd -P -- \"$1\" 2>/dev/null || exit 1; root=$(pwd -P); " +
+    "[ -f \"./$f\" ] && [ ! -L \"./$f\" ] || exit 1; exec 3<\"./$f\" || exit 1; " +
+    "[ \"$(readlink /proc/self/fd/3)\" = \"$root/$f\" ] && [ -f /proc/self/fd/3 ] && [ -O /proc/self/fd/3 ] || exit 1; " +
+    "exec head -c 65536 <&3",
+    "sh", String(booksDir)]
 }
 
 if (typeof module !== "undefined") module.exports = {
+  listBooksArgs: listBooksArgs,
   readVoucherArgs: readVoucherArgs,
+  VOUCHER_DEADLINE_SEC: VOUCHER_DEADLINE_SEC,
   removeBookArgs: removeBookArgs,
   privateDirArgs: privateDirArgs,
   socketPath: socketPath,

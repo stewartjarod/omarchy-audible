@@ -95,3 +95,33 @@ test("markFinished counts only a book that is in the library, downloaded or load
     assert.deepEqual([Object.keys(s.plays), Object.keys(s.resume)], [[], []], bad.slice(0, 20))
   }
 })
+
+// ---------------------------------------------------------------- starting a book
+
+const FILE = "/books/" + ASIN + "/" + ASIN + ".AAX_22_64.aaxc"
+
+function starting() {
+  const sent = []
+  const s = service({ localAsins: { [ASIN]: true }, localFiles: { [ASIN]: FILE }, whenLinked: (f) => f(), mpvSend: (c) => sent.push(c) })
+  s.play(ASIN)
+  assert.equal(s.loading, true)
+  assert.equal(s.calls.length, 1)
+  return { s, sent, voucher: s.calls[0] }
+}
+
+test("play reads the book's voucher from the books folder and hands mpv the file with its key", () => {
+  const { sent, voucher } = starting()
+  assert.deepEqual(voucher.argv, Player.readVoucherArgs("/books"))
+  assert.equal(voucher.input, FILE.replace(".aaxc", ".voucher") + "\n")
+  voucher.done(0, '{"key":"0a","iv":"0b"}', "")
+  assert.deepEqual(sent, Player.loadCommands(FILE, { key: "0a", iv: "0b" }, { start: 0, speed: 1, volume: 100 }))
+})
+
+test("a voucher that is refused, or that takes over 10 seconds, ends the wait and says so", () => {
+  const { s, sent, voucher } = starting()
+  assert.equal(voucher.deadline, 10)
+  voucher.done(124, "", "")
+  assert.equal(s.loading, false)
+  assert.match(s.setupLog, /^Could not read this book's license file/)
+  assert.deepEqual(sent, [])
+})

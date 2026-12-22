@@ -84,19 +84,69 @@ test("deleting a book: the ASIN is read from stdin, never in argv, and only that
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
-test("reading a voucher: the path comes from stdin; only a regular .voucher file is read", () => {
-  const dir = tmp()
-  const v = path.join(dir, ASIN + ".AAX_22_64.voucher")
+// A books folder with one book in it. read(path) runs the voucher command as Service does.
+function voucherLibrary() {
+  const dir = tmp(), books = path.join(dir, "books"), book = path.join(books, ASIN)
+  fs.mkdirSync(book, { recursive: true })
+  const v = path.join(book, ASIN + ".AAX_22_64.voucher")
   fs.writeFileSync(v, '{"key":"00","iv":"11"}')
-  const argv = P.readVoucherArgs()
-  assert.ok(!argv.join(" ").includes(ASIN))
-  const read = (p) => spawnSync(argv[0], argv.slice(1), { input: p + "\n", encoding: "utf8" })
-  assert.equal(read(v).stdout, '{"key":"00","iv":"11"}')
-  fs.symlinkSync(v, path.join(dir, "link.voucher"))
-  for (const bad of [path.join(dir, "link.voucher"), path.join(dir, "missing.voucher"), "/etc/passwd", "relative.voucher"]) {
-    assert.notEqual(read(bad).status, 0, bad)
-  }
-  fs.rmSync(dir, { recursive: true, force: true })
+  const argv = P.readVoucherArgs(books)
+  return { dir, books, book, v, argv, read: (p) => spawnSync(argv[0], argv.slice(1), { input: p + "\n", encoding: "utf8", timeout: 5000 }) }
+}
+
+test("reading a voucher: the path comes from stdin, and a real one is printed", () => {
+  const l = voucherLibrary()
+  assert.ok(!l.argv.join(" ").includes(ASIN))
+  assert.equal(l.read(l.v).stdout, '{"key":"00","iv":"11"}')
+  fs.writeFileSync(l.v, "x".repeat(70000))
+  assert.equal(l.read(l.v).stdout.length, 65536)
+  fs.rmSync(l.dir, { recursive: true, force: true })
+})
+
+test("reading a voucher: the books folder itself may be a symlink", () => {
+  const l = voucherLibrary()
+  fs.renameSync(l.books, path.join(l.dir, "other-disk"))
+  fs.symlinkSync(path.join(l.dir, "other-disk"), l.books)
+  assert.equal(l.read(l.v).stdout, '{"key":"00","iv":"11"}')
+  fs.rmSync(l.dir, { recursive: true, force: true })
+})
+
+const REFUSED_VOUCHERS = {
+  "a symlinked file": (l) => { const p = path.join(l.book, "link.voucher"); fs.symlinkSync(l.v, p); return p },
+  "a symlinked book folder": (l) => {
+    const elsewhere = path.join(l.dir, "elsewhere")
+    fs.renameSync(l.book, elsewhere)
+    fs.symlinkSync(elsewhere, l.book)
+    return l.v
+  },
+  "a file outside the books folder": (l) => { const p = path.join(l.dir, "outside.voucher"); fs.writeFileSync(p, "secret"); return p },
+  "a path that leaves the folder with ..": (l) => { fs.writeFileSync(path.join(l.dir, "outside.voucher"), "secret"); return l.books + "/../outside.voucher" },
+  "a FIFO": (l) => { const p = path.join(l.book, "fifo.voucher"); assert.equal(spawnSync("mkfifo", [p]).status, 0); return p },
+  "a directory": (l) => { const p = path.join(l.book, "dir.voucher"); fs.mkdirSync(p); return p },
+  "a missing file": (l) => path.join(l.book, "missing.voucher"),
+  "another kind of file": (l) => { const p = path.join(l.book, "notes.txt"); fs.writeFileSync(p, "secret"); return p }
+}
+for (const [what, make] of Object.entries(REFUSED_VOUCHERS)) {
+  test("reading a voucher: " + what + " is refused at once", () => {
+    const l = voucherLibrary()
+    const r = l.read(make(l))
+    assert.equal(r.error, undefined, "it must not hang")
+    assert.notEqual(r.status, 0)
+    assert.equal(r.stdout, "")
+    fs.rmSync(l.dir, { recursive: true, force: true })
+  })
+}
+
+test("listing the downloaded books: regular files only", () => {
+  const l = voucherLibrary()
+  const file = path.join(l.book, ASIN + ".AAX_22_64.aaxc")
+  fs.writeFileSync(file, "x")
+  fs.symlinkSync(file, path.join(l.book, "link.aaxc"))
+  assert.equal(spawnSync("mkfifo", [path.join(l.book, "fifo.aaxc")]).status, 0)
+  fs.mkdirSync(path.join(l.book, "dir.aaxc"))
+  const argv = P.listBooksArgs(l.books)
+  assert.equal(spawnSync(argv[0], argv.slice(1), { encoding: "utf8" }).stdout, file + "\n")
+  fs.rmSync(l.dir, { recursive: true, force: true })
 })
 
 test("the CLI's data and books directories become owner-only, and so do world-readable files in them", () => {
